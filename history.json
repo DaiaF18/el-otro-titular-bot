@@ -1,0 +1,46 @@
+{
+  "published": [
+    {
+      "date_utc": "2026-12-29T23:59:00Z",
+      "headline": "Hacker roba código de dos modelos Gemini 4 en Google",
+      "topic_key": "google-gemini-4-code-breach",
+      "post_id": "manual"
+    },
+    {
+      "date_utc": "2026-12-30T01:11:00Z",
+      "headline": "Rusia ataca Kiev con misiles horas antes de la tregua",
+      "topic_key": "rusia-misiles-kiev-tregua-ano-nuevo",
+      "post_id": "1622812117576236_122109846603584045"
+    },
+    {
+      "date_utc": "2026-12-29T22:59:00Z",
+      "headline": "FAA reabre espacio aéreo de La Habana y mantiene restricción en el este de Cuba",
+      "topic_key": "faa-espacio-aereo-cuba",
+      "post_id": "previous"
+    },
+    {
+      "date_utc": "2026-12-29T21:57:00Z",
+      "headline": "SpaceX pide permiso a la FCC para 605 satélites Lunarlink en la Luna",
+      "topic_key": "spacex-lunarlink-605-satelites",
+      "post_id": "previous"
+    },
+    {
+      "date_utc": "2026-12-29T19:57:00Z",
+      "headline": "Congreso de EE. UU. cita a Musk, Altman, Zuckerberg, Pichai y Amodei sobre IA",
+      "topic_key": "congreso-eeuu-ceos-ia",
+      "post_id": "previous"
+    },
+    {
+      "date_utc": "2026-12-29T18:00:00Z",
+      "headline": "Rusia y Ucrania acuerdan canje de 1,400 prisioneros de guerra en Bielorrusia",
+      "topic_key": "rusia-ucrania-canje-1400-prisioneros",
+      "post_id": "previous"
+    },
+    {
+      "date_utc": "2026-12-29T17:00:00Z",
+      "headline": "Consejo de Seguridad de la ONU celebra sesión de emergencia por ataque de EE. UU. a Cuba",
+      "topic_key": "onu-consejo-seguridad-cuba",
+      "post_id": "previous"
+    }
+  ]
+}
