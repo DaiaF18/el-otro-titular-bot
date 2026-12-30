@@ -135,7 +135,7 @@ def fetch_rss_items(now_utc):
                 "id": len(items) + 1,
                 "source": source_name,
                 "title": title,
-                "summary": desc[:320],
+                "summary": desc[:180],
                 "url": link,
                 "published_utc": dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "published_hn": format_honduras_time(dt_utc),
@@ -144,7 +144,7 @@ def fetch_rss_items(now_utc):
     items.sort(key=lambda x: x["published_utc"], reverse=True)
     for idx, it in enumerate(items, start=1):
         it["id"] = idx
-    return items[:70]
+    return items[:40]
 
 
 def load_history():
@@ -161,46 +161,16 @@ def save_history(hist):
         f.write("\n")
 
 
-def pick_gemini_model(api_key):
+def get_candidate_models(api_key):
     forced = get_config("GEMINI_MODEL", "").strip()
     if forced:
-        return forced
-    url = "https://generativelanguage.googleapis.com/v1beta/models"
-    preferred = [
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
-        "gemini-3.5-flash",
-        "gemini-2.5-flash",
-        "gemini-2.0-flash",
-    ]
-    try:
-        req = urllib.request.Request(
-            url,
-            headers={"User-Agent": USER_AGENT, "x-goog-api-key": api_key},
-        )
-        with urllib.request.urlopen(req, timeout=15) as r:
-            models = json.loads(r.read().decode("utf-8")).get("models", [])
-        available = set()
-        for m in models:
-            if "generateContent" in m.get("supportedGenerationMethods", []):
-                name = m.get("name", "").replace("models/", "")
-                available.add(name)
-        for p in preferred:
-            if p in available:
-                return p
-        for name in sorted(available, reverse=True):
-            if "flash" in name and "lite" not in name and "tts" not in name and "image" not in name:
-                return name
-    except Exception as e:
-        print(f"[WARN] No se pudo listar modelos Gemini: {e}", file=sys.stderr)
-    return "gemini-3.8-flash"
+        return [forced]
+    return ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
 
 
 def call_gemini_editor(api_key, items, history):
-    model = pick_gemini_model(api_key)
-    print(f"[INFO] Usando modelo Gemini: {model}")
-
-    recent_history = history.get("published", [])[-40:]
+    candidates = get_candidate_models(api_key)
+    recent_history = history.get("published", [])[-30:]
     prompt = f"""Eres el editor de urgentes de "El Otro Titular", página de noticias en español para Latinoamérica.
 
 OBJETIVO:
@@ -242,27 +212,32 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
             "responseMimeType": "application/json",
         },
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "x-goog-api-key": api_key,
-            "User-Agent": USER_AGENT,
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=45) as r:
-            resp = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"Error Gemini API HTTP {e.code}: {e.read().decode('utf-8', 'replace')}")
-
-    text = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
-    return json.loads(text)
+    last_err = None
+    for model in candidates:
+        print(f"[INFO] Probando modelo Gemini: {model}")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+                "User-Agent": USER_AGENT,
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                resp = json.loads(r.read().decode("utf-8"))
+            text = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if text.startswith("```"):
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
+            return json.loads(text)
+        except Exception as e:
+            last_err = f"{model}: {e}"
+            print(f"[WARN] Falló {last_err}", file=sys.stderr)
+            continue
+    raise SystemExit(f"Todos los modelos Gemini fallaron. Último error: {last_err}")
 
 
 def canonical_brand(source_name):
