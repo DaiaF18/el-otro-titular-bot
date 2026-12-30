@@ -1,0 +1,53 @@
+name: El Otro Titular - Urgentes 24/7
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Modo prueba (no publica en Facebook)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  check-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Ejecutar editor de urgentes
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_EXPECTED_PAGE_NAME: El Otro Titular
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python bot_urgentes.py --dry-run
+          else
+            python bot_urgentes.py
+          fi
+
+      - name: Guardar historial si hubo publicación
+        run: |
+          git config user.name "el-otro-titular-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if ! git diff --quiet history.json; then
+            git add history.json
+            git commit -m "chore: registrar publicación en history.json"
+            git push
+          fi
