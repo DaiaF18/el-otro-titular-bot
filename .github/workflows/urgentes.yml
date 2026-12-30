@@ -13,6 +13,14 @@ on:
         options:
           - 'false'
           - 'true'
+      force:
+        description: 'Publicar ahora ignorando el intervalo horario'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -39,11 +47,14 @@ jobs:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
         run: |
+          ARGS=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python bot_urgentes.py --dry-run
-          else
-            python bot_urgentes.py
+            ARGS="$ARGS --dry-run"
           fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          python bot_urgentes.py $ARGS
 
       - name: Guardar historial si hubo publicación
         run: |
