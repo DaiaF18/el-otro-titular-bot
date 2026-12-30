@@ -353,9 +353,13 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
   "paragraph_1": "Primer párrafo natural en español (qué pasó o se descubrió, dónde, cuándo; hechos verificados).",
   "paragraph_2": "Segundo párrafo natural en español (contexto útil, impacto o qué sigue; si algo no está confirmado acláralo). ENTRE paragraph_1 y paragraph_2 deben sumar entre 65 y 105 palabras en total.",
   "hashtags": ["#Tag1", "#Tag2", "#Tag3", "#Tag4"],
-  "visual_mode": "photo" o "editorial",
-  "wiki_main_query": "título exacto en inglés de Wikipedia para foto real libre de la persona, animal, lugar o fenómeno principal (ej: 'La Niña', 'Amazon rainforest', 'Volodymyr Zelenskyy', 'Mars') o vacío si conviene arte editorial",
-  "wiki_inset_query": "opcional: título en inglés de Wikipedia para un segundo elemento real en círculo flotante o vacío"
+  "photo_queries": [
+    "búsqueda visual concreta en inglés de 2-4 palabras que muestre EL SUCESO REAL (ej: 'flood Bolivia', 'flood Brazil', 'flooding city heavy rain' para inundaciones; 'spider macro rainforest' para fauna; 'Kyiv skyline' para Ucrania; 'film festival red carpet' para cine). NUNCA pongas conceptos abstractos ni mapas/gráficos ni escenas con muertos o sangre",
+    "segunda búsqueda visual alternativa más amplia en inglés de 2-3 palabras del mismo suceso",
+    "tercera búsqueda visual de respaldo en inglés de 2-3 palabras"
+  ],
+  "wiki_subject": "SOLO si el protagonista visual es una persona real famosa, ciudad concreta, especie animal o planeta/nave (ej: 'Pedro Pascal', 'Volodymyr Zelenskyy', 'Mars', 'F-16 Fighting Falcon', 'Havana'); dejar vacío '' para eventos climáticos, inundaciones, economía o conceptos abstractos",
+  "wiki_inset_query": "opcional: título exacto en inglés de Wikipedia de un segundo elemento visual real para el círculo flotante 70/30 (ej: ciudad, líder, animal o símbolo real) o vacío ''"
 }}
 """
 
@@ -405,17 +409,72 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
     raise SystemExit(f"Todos los modelos Gemini fallaron. Último error: {last_err}")
 
 
-def download_wiki_photo(query, dest_path):
+BAD_IMAGE_WORDS = (
+    "map", "chart", "graph", "diagram", "logo", "flag", "icon", "coat of arms",
+    "locator", "seal", "emblem", "signature", "stamp", "coin", "engraving",
+    "painting", "illustration", "drawing", "poster", "book cover", "newspaper",
+    "screenshot", "schema", "schematic", "blank", "outline", "svg",
+    "dead", "corpse", "cadaver", "blood", "morgue", "coffin", "grave",
+    "cemetery", "funeral", "autopsy", "killed", "body bag",
+)
+
+SECTION_PHOTO_FALLBACKS = {
+    "CLIMA": ["flooding city heavy rain", "storm clouds rain", "heavy rain street"],
+    "NATURALEZA": ["Amazon rainforest river", "tropical forest wildlife"],
+    "CIENCIA": ["Mars surface NASA", "space telescope nebula", "science laboratory"],
+    "ENTRETENIMIENTO": ["film festival red carpet", "cinema theater stage"],
+    "CULTURA": ["museum gallery exhibition", "concert hall stage"],
+    "TECNOLOGÍA": ["data center server", "microchip circuit board"],
+    "MUNDO": ["United Nations General Assembly", "city skyline dusk"],
+    "SEGUIMIENTO": ["city skyline dusk", "international summit"],
+    "ÚLTIMA HORA": ["emergency response city", "city skyline night"],
+    "ECONOMÍA": ["stock exchange trading floor", "container port shipping"],
+}
+
+
+def is_clean_photo_text(text):
+    low = (text or "").lower()
+    return not any(bad in low for bad in BAD_IMAGE_WORDS)
+
+
+def download_pexels_photo(query, dest_path):
+    api_key = get_config("PEXELS_API_KEY", "").strip()
+    if not api_key or not query or not query.strip():
+        return None
+    qs = urllib.parse.urlencode({"query": query.strip(), "per_page": 5, "orientation": "landscape"})
+    req = urllib.request.Request(
+        f"https://api.pexels.com/v1/search?{qs}",
+        headers={"Authorization": api_key, "User-Agent": USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            photos = json.loads(r.read().decode("utf-8")).get("photos", [])
+        for ph in photos:
+            src = ph.get("src", {})
+            img_url = src.get("large2x") or src.get("large") or src.get("original")
+            alt = ph.get("alt", "")
+            if not img_url or not is_clean_photo_text(alt):
+                continue
+            req_img = urllib.request.Request(img_url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req_img, timeout=20) as ri:
+                with open(dest_path, "wb") as f:
+                    f.write(ri.read())
+            photographer = ph.get("photographer", "Pexels")
+            return f"Pexels ({photographer})"
+    except Exception as e:
+        print(f"[WARN] Pexels falló para '{query}': {e}", file=sys.stderr)
+    return None
+
+
+def download_wikipedia_pageimage(query, dest_path, min_width=650):
     if not query or not query.strip():
         return None
     headers = {"User-Agent": "ElOtroTitularBot/2.0 (https://github.com; editorial@elotrotitular)"}
-
-    # 1. Intentar imagen principal de Wikipedia en inglés
     qs = urllib.parse.urlencode({
         "action": "query",
         "titles": query.strip(),
         "redirects": 1,
-        "prop": "pageimages|imageinfo",
+        "prop": "pageimages",
         "piprop": "thumbnail|name",
         "pithumbsize": 1400,
         "format": "json",
@@ -426,60 +485,135 @@ def download_wiki_photo(query, dest_path):
             data = json.loads(r.read().decode("utf-8"))
         pages = data.get("query", {}).get("pages", {})
         for page in pages.values():
-            thumb = page.get("thumbnail", {}).get("source")
+            thumb_info = page.get("thumbnail") or {}
+            thumb = thumb_info.get("source", "")
+            w = thumb_info.get("width", 0)
+            h = thumb_info.get("height", 0)
             img_name = page.get("pageimage", "")
-            if thumb and not thumb.lower().endswith(".svg.png"):
-                req_img = urllib.request.Request(thumb, headers=headers)
-                with urllib.request.urlopen(req_img, timeout=20) as ri:
-                    with open(dest_path, "wb") as f:
-                        f.write(ri.read())
-                return f"Wikimedia Commons / Wikipedia ({img_name})" if img_name else "Wikimedia Commons"
+            if not thumb or w < min_width or h < 420:
+                continue
+            if thumb.lower().endswith((".svg.png", ".gif")) or not is_clean_photo_text(img_name):
+                continue
+            req_img = urllib.request.Request(thumb, headers=headers)
+            with urllib.request.urlopen(req_img, timeout=20) as ri:
+                with open(dest_path, "wb") as f:
+                    f.write(ri.read())
+            return f"Wikimedia Commons / Wikipedia ({img_name})" if img_name else "Wikimedia Commons"
     except Exception as e:
         print(f"[WARN] Wikipedia photo falló para '{query}': {e}", file=sys.stderr)
+    return None
 
-    # 2. Fallback: búsqueda directa en Wikimedia Commons (namespace 6 = File)
-    qs2 = urllib.parse.urlencode({
+
+def download_best_commons_photo(query, dest_path, exclude_title="", min_width=850, min_year=2010):
+    if not query or not query.strip():
+        return None
+    headers = {"User-Agent": "ElOtroTitularBot/2.0 (https://github.com; editorial@elotrotitular)"}
+    qs = urllib.parse.urlencode({
         "action": "query",
-        "list": "search",
-        "srnamespace": 6,
-        "srsearch": query.strip(),
-        "srlimit": 5,
+        "generator": "search",
+        "gsrnamespace": 6,
+        "gsrsearch": f"{query.strip()} filetype:bitmap",
+        "gsrlimit": 15,
+        "prop": "imageinfo",
+        "iiprop": "url|size|mime|extmetadata",
+        "iiurlwidth": 1400,
         "format": "json",
     })
     try:
-        req = urllib.request.Request(f"https://commons.wikimedia.org/w/api.php?{qs2}", headers=headers)
+        req = urllib.request.Request(f"https://commons.wikimedia.org/w/api.php?{qs}", headers=headers)
         with urllib.request.urlopen(req, timeout=15) as r:
-            results = json.loads(r.read().decode("utf-8")).get("query", {}).get("search", [])
-        for res in results:
-            title = res.get("title", "")
-            if not re.search(r"\.(jpe?g|png)$", title, re.I):
+            pages = json.loads(r.read().decode("utf-8")).get("query", {}).get("pages", {})
+        cands = []
+        for p in pages.values():
+            title = p.get("title", "")
+            if exclude_title and title.lower() == exclude_title.lower():
                 continue
-            qs3 = urllib.parse.urlencode({
-                "action": "query",
-                "titles": title,
-                "prop": "imageinfo",
-                "iiprop": "url|extmetadata",
-                "iiurlwidth": 1400,
-                "format": "json",
-            })
-            req2 = urllib.request.Request(f"https://commons.wikimedia.org/w/api.php?{qs3}", headers=headers)
-            with urllib.request.urlopen(req2, timeout=15) as r2:
-                pages2 = json.loads(r2.read().decode("utf-8")).get("query", {}).get("pages", {})
-            for p2 in pages2.values():
-                infos = p2.get("imageinfo", [])
-                if not infos:
+            infos = p.get("imageinfo") or []
+            if not infos:
+                continue
+            info = infos[0]
+            mime = info.get("mime", "")
+            w, h = info.get("width", 0), info.get("height", 0)
+            if mime != "image/jpeg" or w < min_width or h < 500:
+                continue
+            ratio = w / max(h, 1)
+            if ratio < 0.65 or ratio > 2.4:
+                continue
+            meta = info.get("extmetadata", {})
+            desc = clean_text(meta.get("ImageDescription", {}).get("value", ""))
+            dt = clean_text(meta.get("DateTimeOriginal", {}).get("value", ""))
+            if not is_clean_photo_text(title) or not is_clean_photo_text(desc[:200]):
+                continue
+            year_m = re.search(r"\b(18\d\d|19\d\d|20\d\d)\b", f"{dt} {title}")
+            year = int(year_m.group(1)) if year_m else 2018
+            if year < min_year:
+                continue
+            img_url = info.get("thumburl") or info.get("url")
+            if not img_url:
+                continue
+            lic = clean_text(meta.get("LicenseShortName", {}).get("value", "Wikimedia Commons"))
+            # Priorizar fotos recientes y de buena resolución/formato horizontal-cuadrado
+            landscape_bonus = 1 if ratio >= 1.1 else 0
+            cands.append((year, landscape_bonus, w * h, title, img_url, lic))
+
+        cands.sort(reverse=True)
+        for _, _, _, title, img_url, lic in cands[:3]:
+            try:
+                req_img = urllib.request.Request(img_url, headers=headers)
+                with urllib.request.urlopen(req_img, timeout=20) as ri:
+                    img_bytes = ri.read()
+                if len(img_bytes) < 20000:
                     continue
-                img_url = infos[0].get("thumburl") or infos[0].get("url")
-                meta = infos[0].get("extmetadata", {})
-                lic = clean_text(meta.get("LicenseShortName", {}).get("value", "Wikimedia Commons"))
-                if img_url:
-                    req_img = urllib.request.Request(img_url, headers=headers)
-                    with urllib.request.urlopen(req_img, timeout=20) as ri:
-                        with open(dest_path, "wb") as f:
-                            f.write(ri.read())
-                    return f"Wikimedia Commons ({lic})"
+                with open(dest_path, "wb") as f:
+                    f.write(img_bytes)
+                short_name = title.replace("File:", "")
+                print(f"[INFO] Foto seleccionada para '{query}': {short_name}")
+                return f"Wikimedia Commons ({lic} - {short_name})"
+            except Exception:
+                continue
     except Exception as e:
         print(f"[WARN] Wikimedia Commons falló para '{query}': {e}", file=sys.stderr)
+    return None
+
+
+def find_best_event_photo(decision, section, dest_path):
+    wiki_subject = (decision.get("wiki_subject") or decision.get("wiki_main_query") or "").strip()
+    photo_queries = decision.get("photo_queries") or []
+    if isinstance(photo_queries, str):
+        photo_queries = [photo_queries]
+    photo_queries = [q.strip() for q in photo_queries if isinstance(q, str) and q.strip()]
+
+    # 1. Si hay un protagonista concreto (persona, ciudad, especie, planeta), intentar su foto real en Wikipedia
+    if wiki_subject:
+        cr = download_wikipedia_pageimage(wiki_subject, dest_path)
+        if cr:
+            print(f"[INFO] Foto principal desde Wikipedia ('{wiki_subject}'): {cr}")
+            return cr
+
+    # 2. Si hay PEXELS_API_KEY configurada, probar escenas reales cinematográficas primero
+    for q in photo_queries:
+        cr = download_pexels_photo(q, dest_path)
+        if cr:
+            print(f"[INFO] Foto principal desde Pexels ('{q}'): {cr}")
+            return cr
+
+    # 3. Buscar fotos reales modernas del suceso en Wikimedia Commons con cada query de Gemini
+    for q in photo_queries:
+        cr = download_best_commons_photo(q, dest_path)
+        if cr:
+            return cr
+
+    # 4. Si había wiki_subject pero falló Wikipedia, buscarlo como foto real en Commons
+    if wiki_subject:
+        cr = download_best_commons_photo(wiki_subject, dest_path, min_width=700, min_year=2005)
+        if cr:
+            return cr
+
+    # 5. Último respaldo por sección para evitar caer en arte geométrico plano
+    for fb_q in SECTION_PHOTO_FALLBACKS.get(section, ["city skyline dusk"]):
+        cr = download_best_commons_photo(fb_q, dest_path, min_width=800, min_year=2010)
+        if cr:
+            return cr
 
     return None
 
@@ -563,16 +697,16 @@ def build_card_html(decision, main_photo_name, inset_photo_name, is_breaking=Fal
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{ width: 1080px; height: 1350px; overflow: hidden; background: #12121A; font-family: 'Montserrat', sans-serif; color: #FFFFFF; }}
   .canvas {{ position: relative; width: 1080px; height: 1350px; overflow: hidden; background: #12121A; }}
-  .hero-bg, .editorial-hero {{ position: absolute; top: 0; left: 0; width: 1080px; height: 1080px; object-fit: cover; object-position: center 20%; filter: contrast(1.06); }}
+  .hero-bg, .editorial-hero {{ position: absolute; top: 0; left: 0; width: 1080px; height: 1080px; object-fit: cover; object-position: center 28%; filter: contrast(1.08) saturate(1.06); }}
   .scrim {{
     position: absolute; inset: 0;
     background: linear-gradient(to bottom,
-      rgba(18,18,26,0.25) 0%,
-      rgba(18,18,26,0.0) 15%,
-      rgba(18,18,26,0.0) 48%,
-      rgba(18,18,26,0.74) 63%,
-      rgba(18,18,26,0.98) 74%,
-      #12121A 80%);
+      rgba(18,18,26,0.22) 0%,
+      rgba(18,18,26,0.0) 14%,
+      rgba(18,18,26,0.0) 52%,
+      rgba(18,18,26,0.72) 66%,
+      rgba(18,18,26,0.98) 76%,
+      #12121A 82%);
   }}
   .top-left {{ position: absolute; top: 46px; left: 50px; z-index: 6; }}
   .tag {{
@@ -775,18 +909,24 @@ def main():
     inset_photo = None
     photo_credits = []
 
-    if decision.get("visual_mode") == "photo" and decision.get("wiki_main_query"):
-        p_main = os.path.join(OUT_DIR, "main_photo.jpg")
-        cr1 = download_wiki_photo(decision["wiki_main_query"], p_main)
-        if cr1:
-            main_photo = "main_photo.jpg"
-            photo_credits.append(cr1)
-            if decision.get("wiki_inset_query"):
-                p_inset = os.path.join(OUT_DIR, "inset_photo.jpg")
-                cr2 = download_wiki_photo(decision["wiki_inset_query"], p_inset)
-                if cr2:
-                    inset_photo = "inset_photo.jpg"
-                    photo_credits.append(cr2)
+    p_main = os.path.join(OUT_DIR, "main_photo.jpg")
+    p_inset = os.path.join(OUT_DIR, "inset_photo.jpg")
+    for p_old in (p_main, p_inset):
+        if os.path.exists(p_old):
+            os.remove(p_old)
+
+    cr1 = find_best_event_photo(decision, section, p_main)
+    if cr1:
+        main_photo = "main_photo.jpg"
+        photo_credits.append(cr1)
+        inset_q = (decision.get("wiki_inset_query") or "").strip()
+        if inset_q:
+            cr2 = download_wikipedia_pageimage(inset_q, p_inset, min_width=400) or download_best_commons_photo(
+                inset_q, p_inset, exclude_title=cr1, min_width=500, min_year=2008
+            )
+            if cr2:
+                inset_photo = "inset_photo.jpg"
+                photo_credits.append(cr2)
 
     html_path = os.path.join(OUT_DIR, "card.html")
     png_path = os.path.join(OUT_DIR, "card.png")
