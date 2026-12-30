@@ -73,9 +73,9 @@ def build_multipart(fields, file_field, file_path):
 
 
 def post_photo(page_id, token, image_path, message, published=True):
+    # Paso 1: subir la imagen como objeto no publicado para obtener media_fbid
     fields = {
-        "message": message,
-        "published": "true" if published else "false",
+        "published": "false",
         "access_token": token,
     }
     body, content_type = build_multipart(fields, "source", image_path)
@@ -91,9 +91,38 @@ def post_photo(page_id, token, image_path, message, published=True):
     )
     try:
         with urllib.request.urlopen(req, timeout=45) as r:
-            return json.loads(r.read().decode("utf-8"))
+            photo_res = json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise SystemExit(f"Error al publicar foto (HTTP {e.code}): {e.read().decode('utf-8', 'replace')}")
+        raise SystemExit(f"Error al subir foto (HTTP {e.code}): {e.read().decode('utf-8', 'replace')}")
+
+    photo_id = photo_res.get("id")
+    if not photo_id:
+        raise SystemExit(f"Meta no devolvió photo_id: {photo_res}")
+
+    if not published:
+        return {"id": photo_id, "post_id": photo_id}
+
+    # Paso 2: crear publicación nativa en el feed principal (/feed) adjuntando la foto
+    feed_data = urllib.parse.urlencode({
+        "message": message,
+        "attached_media[0]": json.dumps({"media_fbid": photo_id}),
+        "published": "true",
+        "access_token": token,
+    }).encode("utf-8")
+    feed_url = f"https://graph.facebook.com/{GRAPH_VERSION}/{page_id}/feed"
+    req2 = urllib.request.Request(
+        feed_url,
+        data=feed_data,
+        headers={"User-Agent": "ElOtroTitular-Publisher/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req2, timeout=30) as r2:
+            feed_res = json.loads(r2.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"Error al publicar en el feed (HTTP {e.code}): {e.read().decode('utf-8', 'replace')}")
+
+    return {"id": photo_id, "post_id": feed_res.get("id")}
 
 
 def post_comment(post_id, token, comment_text):
