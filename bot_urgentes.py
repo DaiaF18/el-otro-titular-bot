@@ -165,7 +165,7 @@ def get_candidate_models(api_key):
     forced = get_config("GEMINI_MODEL", "").strip()
     if forced:
         return [forced]
-    return ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"]
+    return ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-flash-latest"]
 
 
 def call_gemini_editor(api_key, items, history):
@@ -227,7 +227,7 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=120) as r:
+            with urllib.request.urlopen(req, timeout=45) as r:
                 resp = json.loads(r.read().decode("utf-8"))
             text = resp["candidates"][0]["content"]["parts"][0]["text"].strip()
             if text.startswith("```"):
