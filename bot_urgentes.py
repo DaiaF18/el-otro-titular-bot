@@ -466,6 +466,81 @@ def download_pexels_photo(query, dest_path):
     return None
 
 
+def download_pixabay_photo(query, dest_path):
+    api_key = get_config("PIXABAY_API_KEY", "").strip()
+    if not api_key or not query or not query.strip():
+        return None
+    qs = urllib.parse.urlencode({
+        "key": api_key,
+        "q": query.strip()[:100],
+        "image_type": "photo",
+        "orientation": "horizontal",
+        "safesearch": "true",
+        "per_page": 6,
+    })
+    req = urllib.request.Request(
+        f"https://pixabay.com/api/?{qs}",
+        headers={"User-Agent": USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            hits = json.loads(r.read().decode("utf-8")).get("hits", [])
+        for hit in hits:
+            img_url = hit.get("largeImageURL") or hit.get("webformatURL")
+            tags = hit.get("tags", "")
+            if not img_url or not is_clean_photo_text(tags):
+                continue
+            req_img = urllib.request.Request(img_url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req_img, timeout=20) as ri:
+                img_bytes = ri.read()
+            if len(img_bytes) < 20000:
+                continue
+            with open(dest_path, "wb") as f:
+                f.write(img_bytes)
+            author = hit.get("user", "Pixabay")
+            return f"Pixabay ({author})"
+    except Exception as e:
+        print(f"[WARN] Pixabay falló para '{query}': {e}", file=sys.stderr)
+    return None
+
+
+def download_unsplash_photo(query, dest_path):
+    api_key = get_config("UNSPLASH_ACCESS_KEY", "").strip()
+    if not api_key or not query or not query.strip():
+        return None
+    qs = urllib.parse.urlencode({
+        "query": query.strip(),
+        "orientation": "landscape",
+        "content_filter": "high",
+        "per_page": 5,
+    })
+    req = urllib.request.Request(
+        f"https://api.unsplash.com/search/photos?{qs}",
+        headers={"Authorization": f"Client-ID {api_key}", "User-Agent": USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            results = json.loads(r.read().decode("utf-8")).get("results", [])
+        for item in results:
+            urls = item.get("urls") or {}
+            img_url = urls.get("regular") or urls.get("full")
+            alt = (item.get("alt_description") or "") + " " + (item.get("description") or "")
+            if not img_url or not is_clean_photo_text(alt):
+                continue
+            req_img = urllib.request.Request(img_url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req_img, timeout=20) as ri:
+                img_bytes = ri.read()
+            if len(img_bytes) < 20000:
+                continue
+            with open(dest_path, "wb") as f:
+                f.write(img_bytes)
+            author = (item.get("user") or {}).get("name", "Unsplash")
+            return f"Unsplash ({author})"
+    except Exception as e:
+        print(f"[WARN] Unsplash falló para '{query}': {e}", file=sys.stderr)
+    return None
+
+
 def download_wikipedia_pageimage(query, dest_path, min_width=650):
     if not query or not query.strip():
         return None
@@ -590,12 +665,17 @@ def find_best_event_photo(decision, section, dest_path):
             print(f"[INFO] Foto principal desde Wikipedia ('{wiki_subject}'): {cr}")
             return cr
 
-    # 2. Si hay PEXELS_API_KEY configurada, probar escenas reales cinematográficas primero
+    # 2. Si hay claves gratuitas (Unsplash, Pixabay o Pexels), probar escenas reales modernas primero
     for q in photo_queries:
-        cr = download_pexels_photo(q, dest_path)
-        if cr:
-            print(f"[INFO] Foto principal desde Pexels ('{q}'): {cr}")
-            return cr
+        for provider_name, fn in (
+            ("Unsplash", download_unsplash_photo),
+            ("Pixabay", download_pixabay_photo),
+            ("Pexels", download_pexels_photo),
+        ):
+            cr = fn(q, dest_path)
+            if cr:
+                print(f"[INFO] Foto principal desde {provider_name} ('{q}'): {cr}")
+                return cr
 
     # 3. Buscar fotos reales modernas del suceso en Wikimedia Commons con cada query de Gemini
     for q in photo_queries:
