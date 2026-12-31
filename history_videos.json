@@ -1,3 +1,14 @@
 {
-  "published": []
+  "published": [
+    {
+      "date_utc": "2026-12-31T02:42:45Z",
+      "headline": "Vida en Marte: científicos revelan dónde podría esconderse",
+      "topic_key": "vida-en-marte-superficie",
+      "news_type": "general",
+      "section": "CIENCIA",
+      "state": "draft",
+      "video_id": "2056604508354029",
+      "post_id": "122110202439584045"
+    }
+  ]
 }
