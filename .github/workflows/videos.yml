@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       state:
-        description: 'Estado en Meta Business Suite (draft = borrador, published = público)'
+        description: 'Estado en Meta Business Suite (published = público, draft = borrador)'
         required: false
-        default: 'draft'
+        default: 'published'
         type: choice
         options:
-          - 'draft'
           - 'published'
+          - 'draft'
       dry_run:
         description: 'Modo prueba (solo renderiza MP4, no sube a Facebook)'
         required: false
@@ -69,8 +69,7 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-          # Inicialmente en 'draft' (borrador en Meta Business Suite) hasta confirmar el primer Reel
-          VIDEO_PUBLISH_STATE: draft
+          VIDEO_PUBLISH_STATE: published
           REEL_TTS_VOICE: es-MX-JorgeNeural
           REEL_TTS_RATE: '+6%'
         run: |
