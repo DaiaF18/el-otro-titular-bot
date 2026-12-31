@@ -1,0 +1,93 @@
+name: El Otro Titular - Reels 24/7
+
+on:
+  schedule:
+    # Cada 3 horas (aprox. 8 Reels/día, muy por debajo del límite de 30/24h de Meta)
+    - cron: '15 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      state:
+        description: 'Estado en Meta Business Suite (draft = borrador, published = público)'
+        required: false
+        default: 'draft'
+        type: choice
+        options:
+          - 'draft'
+          - 'published'
+      dry_run:
+        description: 'Modo prueba (solo renderiza MP4, no sube a Facebook)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      force:
+        description: 'Ignorar intervalo de 3 horas'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  generate-and-publish-reel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias de voz (edge-tts + gTTS)
+        run: |
+          python -m pip install --upgrade pip
+          pip install edge-tts gTTS
+
+      - name: Verificar ffmpeg
+        run: ffmpeg -version | head -n 1
+
+      - name: Generar y subir Reel 9:16
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_EXPECTED_PAGE_NAME: El Otro Titular
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          # Inicialmente en 'draft' (borrador en Meta Business Suite) hasta confirmar el primer Reel
+          VIDEO_PUBLISH_STATE: draft
+          REEL_TTS_VOICE: es-MX-JorgeNeural
+          REEL_TTS_RATE: '+4%'
+        run: |
+          ARGS=""
+          STATE="${{ github.event.inputs.state }}"
+          if [ -n "$STATE" ]; then
+            ARGS="$ARGS --state $STATE"
+          fi
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          python bot_videos.py $ARGS
+
+      - name: Guardar historial de videos si hubo subida
+        run: |
+          git config user.name "el-otro-titular-bot"
+          git config user.email "bot@users.noreply.github.com"
+          if ! git diff --quiet history_videos.json; then
+            git add history_videos.json
+            git commit -m "chore: registrar Reel en history_videos.json"
+            git pull --rebase origin main
+            git push
+          fi
