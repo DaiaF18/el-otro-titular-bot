@@ -72,7 +72,7 @@ jobs:
           # Inicialmente en 'draft' (borrador en Meta Business Suite) hasta confirmar el primer Reel
           VIDEO_PUBLISH_STATE: draft
           REEL_TTS_VOICE: es-MX-JorgeNeural
-          REEL_TTS_RATE: '+4%'
+          REEL_TTS_RATE: '+6%'
         run: |
           ARGS=""
           STATE="${{ github.event.inputs.state }}"
