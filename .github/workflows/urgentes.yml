@@ -2,8 +2,8 @@ name: El Otro Titular - Urgentes 24/7
 
 on:
   schedule:
-    # Cada 3 horas (8 tarjetas/día, ritmo sano para alcance y monetización)
-    - cron: '0 */3 * * *'
+    # Cada 4 horas (6 tarjetas/día — presupuesto Make Core para los 12 canales)
+    - cron: '0 */4 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

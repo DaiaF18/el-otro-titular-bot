@@ -42,7 +42,7 @@ OUT_VIDEO_DIR = os.path.join(BASE_DIR, "out_video")
 FONTS_DIR = os.path.join(BASE_DIR, "fonts")
 AUDIO_DIR = os.path.join(BASE_DIR, "assets", "audio")
 
-VIDEO_INTERVAL_MINUTES = 320  # ~1 Reel cada 6 horas
+VIDEO_INTERVAL_MINUTES = 660  # ~1 Reel cada 12 horas (2/día)
 DEFAULT_TTS_VOICE = "es-MX-JorgeNeural"
 DEFAULT_TTS_RATE = "+6%"
 REEL_WIDTH = 1080

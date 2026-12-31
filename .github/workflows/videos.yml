@@ -2,8 +2,8 @@ name: El Otro Titular - Reels 24/7
 
 on:
   schedule:
-    # Cada 6 horas (4 Reels/día, escalonado al minuto :20)
-    - cron: '20 */6 * * *'
+    # Cada 12 horas (2 Reels/día — presupuesto Make Core para los 12 canales)
+    - cron: '20 */12 * * *'
   workflow_dispatch:
     inputs:
       state:
