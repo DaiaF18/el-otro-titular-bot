@@ -106,20 +106,23 @@ Elige UNA noticia real de la lista de abajo y diseña un storyboard periodístic
 - Últimas secciones usadas: {json.dumps(recent_sections, ensure_ascii=False)}. Varía de sección y NO repitas ningún topic_key del historial de videos.
 - RIGOR TOTAL: CERO especulación, CERO datos inventados, CERO simulaciones falsas del evento.
 
-TIPOS DE PLANO PERMITIDOS (SOLO 3 — PROHIBIDO VIDEO STOCK SIMULADO E ILUSTRACIONES IA):
-1. "photo" (4 a 5 beats distintos): Fotos REALES del lugar exacto, institución, edificio, persona pública, especie o fenómeno real.
-   - Da SIEMPRE varios ángulos/lugares reales distintos de la misma historia (ej. para Pasadena/California: beat 1 wiki_subject="Tournament of Roses Parade", beat 2 wiki_subject="Pasadena, California", beat 4 wiki_subject="Los Angeles", beat 6 wiki_subject="Pasadena City Hall").
-   - NUNCA pongas búsquedas genéricas dramatizadas (ej. NUNCA "person running in rain", "sad people", "generic storm"). Usa siempre lugares reales, instituciones, líderes, planetas, especies o infraestructura real.
-   - Incluye "location_label": etiqueta breve real para mostrar discreta (ej. "PASADENA, EE. UU. · ARCHIVO", "KIEV, UCRANIA · ARCHIVO", "MARTE · NASA", o "" si no aplica).
-2. "map" (1 beat obligatorio si la noticia ocurre en un lugar geográfico real de la Tierra):
-   - Muestra un mapa geográfico real en modo oscuro con pin en las coordenadas exactas (lat, lon) del lugar del suceso + nombre de ciudad/país + 1 línea de contexto real. Pon sfx="pop".
-3. "graphic" (1 o 2 beats):
+TIPOS DE PLANO PERMITIDOS (ESTILO BBC / DW — PROHIBIDAS SIMULACIONES Y ACTORES):
+1. "photo" (3 a 5 beats distintos): Fotos REALES del lugar exacto, institución, edificio, persona pública, especie o fenómeno real.
+   - Da SIEMPRE varios ángulos/lugares reales distintos de la misma historia (ej. para Pasadena/California: beat 1 wiki_subject="Tournament of Roses Parade", beat 2 wiki_subject="Pasadena, California", beat 4 wiki_subject="Los Angeles").
+   - NUNCA pongas búsquedas genéricas dramatizadas (ej. NUNCA "person running in rain", "sad people", "generic storm").
+   - Incluye "location_label": etiqueta breve real para mostrar discreta (ej. "PASADENA, EE. UU. · ARCHIVO", "MARTE · NASA", o "" si no aplica).
+2. "ambient_video" (OPCIONAL, MÁXIMO 2 beats y SOLO en temas generales de NATURALEZA, CIENCIA, CLIMA o TECNOLOGÍA para planos reales de entorno amplio sin personas: ej. "ocean waves underwater", "coral reef marine life", "amazon rainforest aerial", "space stars galaxy", "laboratory microscope"):
+   - PROHIBIDO usar "ambient_video" en noticias de ÚLTIMA HORA, ataques, accidentes, tormentas en una ciudad específica o escenas con personas/actores simulando un hecho.
+   - Cuando aplique, úsalo para dar dinamismo real al entorno (océano, fauna marina, espacio, bosque) y combina con fotos, mapa y gráfico.
+3. "map" (1 beat obligatorio si la noticia ocurre en un lugar geográfico real de la Tierra):
+   - Muestra un mapa satelital real con pin en las coordenadas exactas (lat, lon) del lugar del suceso + nombre de ciudad/país + 1 línea de contexto real. Pon sfx="pop".
+4. "graphic" (1 o 2 beats):
    - Tarjeta editorial con UN dato clave real verificado (cifra, año histórico, monto, distancia, cantidad) + título corto + hasta 2 puntos verificados.
    - Usa "bars" ÚNICAMENTE si la noticia contiene porcentajes reales explícitos; si no hay porcentajes reales, deja "bars": [] y usa "points". Pon sfx="pop".
 
 ESTILO DE GUION (ÁGIL, NATURAL Y PERIODÍSTICO):
-- Beat 1 (Gancho 0-3s): frase directa e informativa que atrapa de inmediato (7-11 palabras), visual_type="photo" del lugar o protagonista principal, sfx="impact".
-- Beats intermedios: frases cortas (7-13 palabras), ritmo fluido, mezclando fotos distintas del lugar -> mapa -> fotos -> gráfico de dato -> fotos.
+- Beat 1 (Gancho 0-3s): frase directa e informativa que atrapa de inmediato (7-11 palabras), visual_type="photo" (o "ambient_video" solo si es tema general de naturaleza/espacio/ciencia), sfx="impact".
+- Beats intermedios: frases cortas (7-13 palabras), ritmo fluido, alternando fotos reales del lugar, mapa satelital, gráfico de dato y (si aplica) 1-2 clips cortos de entorno real.
 - Último beat: cierre con contexto o pregunta sobria para comentarios (sin emojis, sin hashtags, sin URLs en el texto hablado).
 - En "sfx": "impact" en beat 1, "pop" en "map" y "graphic", "whoosh" en máx 2 cambios de bloque y "none" en los demás.
 
@@ -143,9 +146,9 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
   "beats": [
     {{
       "text": "Frase hablada natural en español latinoamericano (7-13 palabras, sin emojis ni URLs).",
-      "visual_type": "photo" o "map" o "graphic",
+      "visual_type": "photo" o "ambient_video" o "map" o "graphic",
       "wiki_subject": "para visual_type='photo': título exacto en inglés de Wikipedia del lugar, ciudad, edificio, evento, persona, planeta o especie real (ej: 'Pasadena, California', 'Kyiv', 'Volodymyr Zelenskyy', 'Mars', 'Amazon River')",
-      "query": "para visual_type='photo': búsqueda documental real en inglés (2-4 palabras) en Wikimedia Commons del lugar o sujeto exacto (NUNCA escenas actuadas)",
+      "query": "búsqueda documental real en inglés (2-4 palabras) del lugar/sujeto exacto (o del entorno real sin personas si es ambient_video, ej: 'ocean underwater reef')",
       "location_label": "etiqueta corta real opcional en mayúsculas (ej: 'PASADENA, CALIFORNIA · ARCHIVO') o ''",
       "map": {{
         "place": "Ciudad o región exacta (ej: 'PASADENA, CALIFORNIA')",
@@ -806,11 +809,93 @@ def _download_real_documentary_photo(query, wiki_subject, section, dest_path, us
     return None
 
 
-def resolve_beat_media(beats, section, source_label, out_dir):
-    """Resuelve cada beat en uno de los 3 planos periodísticos reales: photo, map o graphic."""
+AMBIENT_VIDEO_SECTIONS = {"NATURALEZA", "CIENCIA", "CLIMA", "TECNOLOGÍA"}
+MAX_AMBIENT_VIDEOS_PER_REEL = 2
+AMBIENT_VIDEO_BLOCKED_WORDS = (
+    "people", "person", "man", "woman", "child", "family", "crowd", "actor",
+    "model", "girl", "boy", "umbrella", "running", "protest", "police",
+    "ambulance", "hospital", "fire", "explosion", "crash", "accident", "war",
+    "soldier", "weapon", "disaster", "rescue", "flood", "storm", "rain",
+)
+
+
+def _is_safe_ambient_query(text):
+    low = (text or "").lower()
+    return not any(w in low for w in AMBIENT_VIDEO_BLOCKED_WORDS)
+
+
+def download_ambient_video(query, dest_path, used_ids):
+    """Descarga un clip corto real de entorno amplio (océano, fauna, espacio, bosque) sin actores ni simulaciones."""
+    api_key = base.get_config("PIXABAY_API_KEY", "").strip()
+    if not api_key or not query or not query.strip() or not _is_safe_ambient_query(query):
+        return None
+    qs = urllib.parse.urlencode({
+        "key": api_key,
+        "q": query.strip()[:90],
+        "safesearch": "true",
+        "per_page": 10,
+    })
+    req = urllib.request.Request(
+        f"https://pixabay.com/api/videos/?{qs}",
+        headers={"User-Agent": base.USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            hits = json.loads(r.read().decode("utf-8")).get("hits", [])
+        candidates = []
+        for hit in hits:
+            vid_id = str(hit.get("id", ""))
+            if not vid_id or vid_id in used_ids:
+                continue
+            tags = hit.get("tags", "")
+            if not base.is_clean_photo_text(tags) or not _is_safe_ambient_query(tags):
+                continue
+            if float(hit.get("duration") or 0) < 3.0:
+                continue
+            videos = hit.get("videos") or {}
+            chosen_stream = None
+            for tier in ("medium", "large", "small"):
+                st = videos.get(tier) or {}
+                url = st.get("url", "")
+                w = int(st.get("width") or 0)
+                sz = int(st.get("size") or 0)
+                if url and w >= 640 and (sz == 0 or sz <= 24_000_000):
+                    chosen_stream = st
+                    break
+            if not chosen_stream:
+                continue
+            is_vert = 1 if int(chosen_stream.get("height", 0)) >= int(chosen_stream.get("width", 1)) else 0
+            candidates.append((is_vert, int(chosen_stream.get("width", 0)), vid_id, hit.get("user", "Pixabay"), chosen_stream["url"]))
+
+        candidates.sort(reverse=True)
+        for _, _, vid_id, author, url in candidates[:3]:
+            try:
+                req_v = urllib.request.Request(url, headers={"User-Agent": base.USER_AGENT})
+                with urllib.request.urlopen(req_v, timeout=30) as rv:
+                    data = rv.read()
+                if len(data) < 60_000:
+                    continue
+                with open(dest_path, "wb") as f:
+                    f.write(data)
+                used_ids.add(vid_id)
+                print(f"[INFO] Clip ambiental real Pixabay para '{query}': id={vid_id} ({author}, {len(data)} bytes)")
+                return f"Video de archivo: Pixabay ({author})"
+            except Exception:
+                continue
+    except Exception as e:
+        print(f"[WARN] Video ambiental Pixabay falló para '{query}': {e}", file=sys.stderr)
+    return None
+
+
+def resolve_beat_media(beats, section, source_label, out_dir, is_breaking=False):
+    """Resuelve cada beat en planos periodísticos reales: photo, map, graphic o ambient_video (máx 2 en entorno real)."""
     used_photo_credits = set()
+    used_video_ids = set()
+    ambient_count = 0
     credits = []
     resolved = []
+
+    allow_ambient = (not is_breaking) and (section in AMBIENT_VIDEO_SECTIONS)
 
     for idx, beat in enumerate(beats):
         vtype = (beat.get("visual_type") or "photo").strip().lower()
@@ -834,6 +919,18 @@ def resolve_beat_media(beats, section, source_label, out_dir):
             item["media_path"] = png_path
             resolved.append(item)
             continue
+
+        if vtype == "ambient_video" and allow_ambient and ambient_count < MAX_AMBIENT_VIDEOS_PER_REEL:
+            query = (beat.get("query") or "").strip()
+            mp4_path = os.path.join(out_dir, f"beat_{idx:02d}_ambient.mp4")
+            cr = download_ambient_video(query, mp4_path, used_video_ids)
+            if cr and os.path.exists(mp4_path):
+                ambient_count += 1
+                item["resolved_type"] = "ambient_video"
+                item["media_path"] = mp4_path
+                credits.append(cr)
+                resolved.append(item)
+                continue
 
         # Foto documental real del lugar o protagonista
         query = (beat.get("query") or "").strip()
@@ -878,6 +975,35 @@ def render_beat_clip(beat, idx, out_dir):
     font_semibold = os.path.join(FONTS_DIR, "Montserrat-SemiBold.ttf")
     if not os.path.exists(font_semibold):
         font_semibold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+    if rtype == "ambient_video":
+        vf = (
+            f"scale={REEL_WIDTH}:{REEL_HEIGHT}:force_original_aspect_ratio=increase,"
+            f"crop={REEL_WIDTH}:{REEL_HEIGHT},setsar=1,"
+            f"fps={REEL_FPS},eq=contrast=1.05:saturation=1.06"
+        )
+        loc_lbl = (beat.get("location_label") or "").strip().upper()[:38]
+        if loc_lbl:
+            loc_esc = _escape_drawtext(loc_lbl)
+            vf += (
+                f",drawbox=x=56:y=194:w={min(580, len(loc_lbl) * 14 + 34)}:h=40:color=0x0C0F19@0.68:t=fill,"
+                f"drawtext=fontfile='{font_semibold}':text='{loc_esc}':fontcolor=white@0.88:fontsize=20:x=72:y=204"
+            )
+        vf += ",format=yuv420p"
+        cmd = [
+            ffmpeg, "-y",
+            "-stream_loop", "-1",
+            "-i", media_path,
+            "-t", f"{dur:.3f}",
+            "-an", "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+            "-r", str(REEL_FPS), "-pix_fmt", "yuv420p",
+            clip_mp4,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if res.returncode != 0 or not os.path.exists(clip_mp4):
+            raise SystemExit(f"Falló render del beat {idx} (ambient_video):\n{res.stderr[-1000:]}")
+        return clip_mp4
 
     if rtype == "map":
         # Zoom cinematográfico suave hacia el pin central del mapa real
@@ -1177,7 +1303,9 @@ def main():
     build_karaoke_ass(word_timings, ass_path, is_breaking=is_breaking)
 
     source_label = " + ".join(src["source"] for src in chosen[:2])
-    resolved_beats, visual_credits = resolve_beat_media(aligned_beats, section, source_label, OUT_VIDEO_DIR)
+    resolved_beats, visual_credits = resolve_beat_media(
+        aligned_beats, section, source_label, OUT_VIDEO_DIR, is_breaking=is_breaking
+    )
 
     mix_summary = {}
     for rb in resolved_beats:

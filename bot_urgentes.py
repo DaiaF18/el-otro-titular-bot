@@ -414,6 +414,9 @@ BAD_IMAGE_WORDS = (
     "locator", "seal", "emblem", "signature", "stamp", "coin", "engraving",
     "painting", "illustration", "drawing", "poster", "book cover", "newspaper",
     "screenshot", "schema", "schematic", "blank", "outline", "svg",
+    "sculp", "btv1b", "gallica", "lithograph", "woodcut", "etching", "antique",
+    "vintage", "manuscript", "parchment", "treaty of", "history of", "century",
+    "17th", "18th", "19th", "monochrome", "sepia", "black and white",
     "dead", "corpse", "cadaver", "blood", "morgue", "coffin", "grave",
     "cemetery", "funeral", "autopsy", "killed", "body bag",
 )
