@@ -2,7 +2,8 @@ name: El Otro Titular - Urgentes 24/7
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    # Cada 3 horas (8 tarjetas/día, ritmo sano para alcance y monetización)
+    - cron: '0 */3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:

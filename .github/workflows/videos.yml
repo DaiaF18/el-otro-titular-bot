@@ -2,8 +2,8 @@ name: El Otro Titular - Reels 24/7
 
 on:
   schedule:
-    # Cada 3 horas (aprox. 8 Reels/día, muy por debajo del límite de 30/24h de Meta)
-    - cron: '15 */3 * * *'
+    # Cada 6 horas (4 Reels/día, escalonado al minuto :20)
+    - cron: '20 */6 * * *'
   workflow_dispatch:
     inputs:
       state:

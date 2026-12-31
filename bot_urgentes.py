@@ -34,9 +34,9 @@ OUT_DIR = os.path.join(BASE_DIR, "out")
 
 HONDURAS_TZ = datetime.timezone(datetime.timedelta(hours=-6))
 
-# Cadencia: ~1 publicación por hora; alto impacto puede adelantarse
-GENERAL_INTERVAL_MINUTES = 45
-BREAKING_INTERVAL_MINUTES = 20
+# Cadencia: ~1 tarjeta cada 3 horas (ritmo sano para alcance, monetización y Make Core)
+GENERAL_INTERVAL_MINUTES = 150
+BREAKING_INTERVAL_MINUTES = 60
 
 # Ventana de frescura por tipo de feed
 MAX_AGE_HOURS_NEWS = 12
