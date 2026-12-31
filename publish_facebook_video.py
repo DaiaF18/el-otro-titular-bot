@@ -616,11 +616,26 @@ def main():
         if proc["summary"]["state"] == "error":
             processing_failed = True
 
-    comment_target = result.get("post_id") or result.get("video_id")
-    if comment_text and args.state == "published" and comment_target and not processing_failed:
+    if comment_text and args.state == "published" and not processing_failed:
         if not args.wait_ready:
             result["warnings"].append("Comentario enviado sin --wait-ready; si el video sigue procesando puede fallar.")
-        result["first_comment"] = post_comment(comment_target, token, comment_text)
+        if args.mode == "reel":
+            targets = []
+            if result.get("video_id"):
+                targets.append(str(result["video_id"]))
+            if result.get("post_id"):
+                pid = str(result["post_id"])
+                targets.append(pid if "_" in pid else f"{page_id}_{pid}")
+            cmt_res = None
+            for target_id in targets:
+                cmt_res = post_comment(target_id, token, comment_text)
+                if not cmt_res.get("error"):
+                    break
+            result["first_comment"] = cmt_res
+        else:
+            comment_target = result.get("post_id") or result.get("video_id")
+            if comment_target:
+                result["first_comment"] = post_comment(comment_target, token, comment_text)
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
