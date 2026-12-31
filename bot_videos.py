@@ -64,15 +64,12 @@ MOOD_TO_BED = {
 
 SECTION_DEFAULT_MOOD = {
     "ÚLTIMA HORA": "tension",
+    "GEOPOLÍTICA": "tension",
     "MUNDO": "tension",
     "SEGUIMIENTO": "tension",
     "ECONOMÍA": "tension",
-    "CIENCIA": "science",
     "TECNOLOGÍA": "science",
-    "NATURALEZA": "nature",
-    "CLIMA": "tension",
-    "ENTRETENIMIENTO": "nature",
-    "CULTURA": "nature",
+    "IA": "science",
 }
 
 
@@ -97,38 +94,38 @@ def get_minutes_since_last_video(history, now_utc):
 def call_gemini_reel_editor(api_key, items, video_history):
     candidates = base.get_candidate_models(api_key)
     recent_videos = video_history.get("published", [])[-20:]
-    recent_sections = [h.get("section", "MUNDO") for h in recent_videos[-4:]]
+    recent_sections = [h.get("section", "GEOPOLÍTICA") for h in recent_videos[-4:]]
 
-    prompt = f"""Eres el editor de Reels periodísticos de "El Otro Titular" (medio digital serio en español para Latinoamérica, estilo BBC Shorts / DW Español / Vox).
+    prompt = f"""Eres el editor de Reels periodísticos de "El Otro Titular" (medio digital serio en español para Latinoamérica, estilo BBC Shorts / DW Español / Vox), enfocado EXCLUSIVAMENTE en geopolítica caliente, tecnología/IA disruptiva y golpes económicos globales.
 
 OBJETIVO:
-Elige UNA noticia real de la lista de abajo y diseña un storyboard periodístico ágil de **6 a 8 beats** (22 a 33 segundos totales, cortes cada 2.5-4.5s) basado ÚNICAMENTE en recursos visuales REALES y VERIFICABLES.
+Elige UNA noticia real de alto impacto de la lista de abajo y diseña un storyboard periodístico ágil de **6 a 8 beats** (22 a 33 segundos totales, cortes cada 2.5-4.5s) basado ÚNICAMENTE en recursos visuales REALES y VERIFICABLES.
 - Si hay un hecho de VERDADERO ALTO IMPACTO confirmado por AL MENOS 2 artículos con distinto campo "brand", usa news_type="breaking" y section="ÚLTIMA HORA" (incluye ambos IDs en source_ids).
-- Si no hay ÚLTIMA HORA, elige la mejor noticia (news_type="general") rotando secciones: CIENCIA, NATURALEZA, CLIMA, ENTRETENIMIENTO, CULTURA, TECNOLOGÍA, MUNDO o SEGUIMIENTO.
-- Últimas secciones usadas: {json.dumps(recent_sections, ensure_ascii=False)}. Varía de sección y NO repitas ningún topic_key del historial de videos.
+- Si no hay ÚLTIMA HORA, elige la mejor noticia del nicho (news_type="general") rotando secciones: GEOPOLÍTICA, TECNOLOGÍA, IA, ECONOMÍA, MUNDO o SEGUIMIENTO.
+- PROHIBIDO: cine, taquilla, farándula, música, deportes o notas suaves de fauna/naturaleza sin impacto geopolítico, tecnológico o económico. Si no hay nada del nicho, responde has_video=false.
+- Últimas secciones usadas: {json.dumps(recent_sections, ensure_ascii=False)}. Varía de sección y NUNCA repitas el mismo hecho del historial (ni cambiando el topic_key o el titular).
 - RIGOR TOTAL: CERO especulación, CERO datos inventados, CERO simulaciones falsas del evento.
 
 TIPOS DE PLANO PERMITIDOS (ESTILO BBC / DW — PROHIBIDAS SIMULACIONES Y ACTORES):
-1. "photo" (3 a 5 beats distintos): Fotos REALES del lugar exacto, institución, edificio, persona pública, especie o fenómeno real.
-   - Da SIEMPRE varios ángulos/lugares reales distintos de la misma historia (ej. para Pasadena/California: beat 1 wiki_subject="Tournament of Roses Parade", beat 2 wiki_subject="Pasadena, California", beat 4 wiki_subject="Los Angeles").
-   - NUNCA pongas búsquedas genéricas dramatizadas (ej. NUNCA "person running in rain", "sad people", "generic storm").
-   - Incluye "location_label": etiqueta breve real para mostrar discreta (ej. "PASADENA, EE. UU. · ARCHIVO", "MARTE · NASA", o "" si no aplica).
-2. "ambient_video" (OPCIONAL, MÁXIMO 2 beats y SOLO en temas generales de NATURALEZA, CIENCIA, CLIMA o TECNOLOGÍA para planos reales de entorno amplio sin personas: ej. "ocean waves underwater", "coral reef marine life", "amazon rainforest aerial", "space stars galaxy", "laboratory microscope"):
-   - PROHIBIDO usar "ambient_video" en noticias de ÚLTIMA HORA, ataques, accidentes, tormentas en una ciudad específica o escenas con personas/actores simulando un hecho.
-   - Cuando aplique, úsalo para dar dinamismo real al entorno (océano, fauna marina, espacio, bosque) y combina con fotos, mapa y gráfico.
+1. "photo" (3 a 5 beats distintos): Fotos REALES del lugar exacto, institución, edificio, persona pública, empresa o equipo real.
+   - Da SIEMPRE varios ángulos/lugares reales distintos de la misma historia (ej. para una cumbre o crisis: beat 1 sede/institución, beat 2 ciudad, beat 4 protagonista).
+   - NUNCA pongas búsquedas genéricas dramatizadas (ej. NUNCA "sad people", "person stressed with money").
+   - Incluye "location_label": etiqueta breve real para mostrar discreta (ej. "WASHINGTON, EE. UU. · ARCHIVO", "SILICON VALLEY · ARCHIVO", o "" si no aplica).
+2. "ambient_video" (OPCIONAL, MÁXIMO 2 beats y SOLO en temas generales de TECNOLOGÍA, IA o ECONOMÍA para planos reales de entorno amplio sin actores: ej. "server room data center", "cargo ship container port aerial", "semiconductor wafer microchip", "city skyline night aerial"):
+   - PROHIBIDO usar "ambient_video" en noticias de ÚLTIMA HORA, ataques, accidentes o escenas con actores simulando un hecho.
 3. "map" (1 beat obligatorio si la noticia ocurre en un lugar geográfico real de la Tierra):
    - Muestra un mapa satelital real con pin en las coordenadas exactas (lat, lon) del lugar del suceso + nombre de ciudad/país + 1 línea de contexto real. Pon sfx="pop".
 4. "graphic" (1 o 2 beats):
-   - Tarjeta editorial con UN dato clave real verificado (cifra, año histórico, monto, distancia, cantidad) + título corto + hasta 2 puntos verificados.
+   - Tarjeta editorial con UN dato clave real verificado (cifra, monto, arancel, año histórico, cantidad) + título corto + hasta 2 puntos verificados.
    - Usa "bars" ÚNICAMENTE si la noticia contiene porcentajes reales explícitos; si no hay porcentajes reales, deja "bars": [] y usa "points". Pon sfx="pop".
 
-ESTILO DE GUION (ÁGIL, NATURAL Y PERIODÍSTICO):
-- Beat 1 (Gancho 0-3s): frase directa e informativa que atrapa de inmediato (7-11 palabras), visual_type="photo" (o "ambient_video" solo si es tema general de naturaleza/espacio/ciencia), sfx="impact".
-- Beats intermedios: frases cortas (7-13 palabras), ritmo fluido, alternando fotos reales del lugar, mapa satelital, gráfico de dato y (si aplica) 1-2 clips cortos de entorno real.
-- Último beat: cierre con contexto o pregunta sobria para comentarios (sin emojis, sin hashtags, sin URLs en el texto hablado).
+ESTILO DE GUION (ÁGIL, DIRECTO Y PERIODÍSTICO):
+- Beat 1 (Gancho 0-3s): frase directa e impactante que atrapa de inmediato (7-11 palabras), visual_type="photo", sfx="impact".
+- Beats intermedios: frases cortas (7-13 palabras), ritmo fluido, alternando fotos reales del lugar, mapa satelital, gráfico de dato y (si aplica) 1-2 clips de entorno real.
+- Último beat: cierre señalando el impacto concreto en el mundo o el bolsillo, o una pregunta sobria para comentarios (sin emojis, sin hashtags, sin URLs en el texto hablado).
 - En "sfx": "impact" en beat 1, "pop" en "map" y "graphic", "whoosh" en máx 2 cambios de bloque y "none" en los demás.
 
-HISTORIAL DE VIDEOS YA GENERADOS (NO REPETIR):
+HISTORIAL DE VIDEOS YA GENERADOS (PROHIBIDO REPETIR):
 {json.dumps(recent_videos, ensure_ascii=False)}
 
 NOTICIAS DISPONIBLES:
@@ -138,31 +135,31 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
 {{
   "has_video": true o false,
   "news_type": "breaking" o "general",
-  "section": "ÚLTIMA HORA" o "CIENCIA" o "NATURALEZA" o "CLIMA" o "ENTRETENIMIENTO" o "CULTURA" o "TECNOLOGÍA" o "MUNDO" o "SEGUIMIENTO",
-  "mood": "tension" o "science" o "nature",
+  "section": "ÚLTIMA HORA" o "GEOPOLÍTICA" o "TECNOLOGÍA" o "IA" o "ECONOMÍA" o "MUNDO" o "SEGUIMIENTO",
+  "mood": "tension" o "science",
   "reason": "motivo breve",
   "topic_key": "slug-corto-en-kebab-case",
   "source_ids": [id_1, id_2_opcional],
-  "headline": "Título periodístico claro de máximo 11 palabras",
+  "headline": "Título periodístico contundente de máximo 11 palabras",
   "caption": "Resumen verificado de 2-3 frases para Facebook + 4 hashtags con #.",
   "beats": [
     {{
       "text": "Frase hablada natural en español latinoamericano (7-13 palabras, sin emojis ni URLs).",
       "visual_type": "photo" o "ambient_video" o "map" o "graphic",
-      "wiki_subject": "para visual_type='photo': título exacto en inglés de Wikipedia del lugar, ciudad, edificio, evento, persona, planeta o especie real (ej: 'Pasadena, California', 'Kyiv', 'Volodymyr Zelenskyy', 'Mars', 'Amazon River')",
-      "query": "búsqueda documental real en inglés (2-4 palabras) del lugar/sujeto exacto (o del entorno real sin personas si es ambient_video, ej: 'ocean underwater reef')",
-      "location_label": "etiqueta corta real opcional en mayúsculas (ej: 'PASADENA, CALIFORNIA · ARCHIVO') o ''",
+      "wiki_subject": "para visual_type='photo': título exacto en inglés de Wikipedia del lugar, ciudad, edificio, persona o equipo real (ej: 'Kyiv', 'White House', 'Volodymyr Zelenskyy', 'New York Stock Exchange', 'Nvidia')",
+      "query": "búsqueda documental real en inglés (2-4 palabras) del lugar/sujeto exacto (o del entorno real sin personas si es ambient_video, ej: 'server room data center')",
+      "location_label": "etiqueta corta real opcional en mayúsculas (ej: 'WASHINGTON, EE. UU. · ARCHIVO') o ''",
       "map": {{
-        "place": "Ciudad o región exacta (ej: 'PASADENA, CALIFORNIA')",
+        "place": "Ciudad o región exacta (ej: 'WASHINGTON D. C.')",
         "country": "País o región (ej: 'ESTADOS UNIDOS')",
-        "lat": 34.1478,
-        "lon": -118.1445,
+        "lat": 38.9072,
+        "lon": -77.0369,
         "zoom": 6,
         "note": "Contexto verificado breve de máx 10 palabras"
       }},
       "graphic": {{
         "eyebrow": "DATO VERIFICADO",
-        "big_stat": "cifra o dato real corto (máx 12 caracteres, ej: '137 AÑOS', '$500M', '2 MM')",
+        "big_stat": "cifra o dato real corto (máx 12 caracteres, ej: '$500M', '25%', '2026')",
         "label": "título corto de 3 a 6 palabras en mayúsculas",
         "subtext": "explicación breve verificada de máximo 12 palabras",
         "points": ["hecho verificado corto 1", "hecho verificado corto 2"],
@@ -1253,6 +1250,7 @@ def main():
         return
 
     items = base.fetch_rss_items(now_utc)
+    items = base.filter_duplicate_rss_items(items, video_history, now_utc=now_utc)
     print(f"[INFO] Artículos recopilados para video V3: {len(items)}")
     if len(items) < 2:
         print("Sin video en este turno (muy pocos artículos RSS)")
@@ -1278,17 +1276,23 @@ def main():
     if news_type == "breaking" and len(chosen) < 2:
         news_type = "general"
     is_breaking = (news_type == "breaking")
-    section = "ÚLTIMA HORA" if is_breaking else (decision.get("section") or "MUNDO").strip().upper()
+    section = "ÚLTIMA HORA" if is_breaking else (decision.get("section") or "GEOPOLÍTICA").strip().upper()
     if not is_breaking and section not in base.VALID_GENERAL_SECTIONS:
-        section = "MUNDO"
+        section = "GEOPOLÍTICA"
 
-    mood = (decision.get("mood") or SECTION_DEFAULT_MOOD.get(section, "science")).strip().lower()
+    mood = (decision.get("mood") or SECTION_DEFAULT_MOOD.get(section, "tension")).strip().lower()
     if mood not in MOOD_TO_BED:
-        mood = SECTION_DEFAULT_MOOD.get(section, "science")
+        mood = SECTION_DEFAULT_MOOD.get(section, "tension")
 
     topic_key = (decision.get("topic_key") or "").strip().lower()
-    if topic_key and any(h.get("topic_key", "").lower() == topic_key for h in video_history.get("published", [])):
-        print(f"Sin video en este turno (topic_key ya usado en video: {topic_key})")
+    dup_entry, dup_reason = base.find_duplicate_in_history(
+        topic_key, decision.get("headline", ""), video_history, now_utc=now_utc
+    )
+    if dup_entry:
+        print(
+            f"Sin video en este turno (duplicado detectado [{dup_reason}]: "
+            f"'{decision.get('headline', '')}' vs '{dup_entry.get('headline', '')}')"
+        )
         return
 
     os.makedirs(OUT_VIDEO_DIR, exist_ok=True)

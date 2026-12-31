@@ -1,0 +1,18 @@
+# Reglas del Proyecto — El Otro Titular (Facebook)
+
+## Reglas de trabajo con el usuario
+1. **Primera línea obligatoria al iniciar una conversación:** indicar si estamos en **☁️ REMOTO (Nube)** o **💻 ESCRITORIO (Local)** para que el usuario sepa si hay navegador interactivo (Flow) disponible.
+2. **Dos modos de trato:**
+   - **Estrategia / Nicho / Contenido:** directo, firme y argumentado ("estate quieto" si algo no sirve; cero halagos vacíos).
+   - **Aprendizaje técnico (Make, GitHub Actions, integraciones):** paciencia total, paso a paso y con claridad.
+3. **Memoria viva:** si cambia cualquier regla aquí, actualizar también la skill global `canales-youtube-facebook-rules`.
+
+## Nicho editorial estricto (NO romper)
+- **Público y foco:** **Geopolítica caliente, tecnología/IA disruptiva y golpes económicos globales** que afectan el poder mundial y el bolsillo en Latinoamérica.
+- **Secciones válidas:** `ÚLTIMA HORA` (mínimo 2 medios distintos), `GEOPOLÍTICA`, `TECNOLOGÍA`, `IA`, `ECONOMÍA`, `MUNDO`, `SEGUIMIENTO`.
+- **PROHIBIDO publicar:** cine/taquilla, farándula, deportes, notas suaves de fauna/ecología o relleno sin impacto geopolítico, tecnológico o económico.
+- **Cero duplicados en 48h:** mantener siempre activo el filtro semántico (`filter_duplicate_rss_items` + `find_duplicate_in_history`) en `bot_urgentes.py` y `bot_videos.py`.
+
+## Operación y frecuencias (Make Core)
+- **Publicación:** 100% automática vía Google Drive + Make.com (`MAKE_WEBHOOK_URL`).
+- **Frecuencia:** 4–6 tarjetas/día (`urgentes.yml`, cada 4h) + 2 Reels/día (`videos.yml`, cada 12h). No subir a cadencia horaria.

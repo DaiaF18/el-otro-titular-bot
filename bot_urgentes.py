@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,22 +35,27 @@ OUT_DIR = os.path.join(BASE_DIR, "out")
 
 HONDURAS_TZ = datetime.timezone(datetime.timedelta(hours=-6))
 
-# Cadencia: ~1 tarjeta cada 4 horas (6/día — presupuesto Make Core 12 canales)
+# Cadencia: ~1 tarjeta cada 4 horas (4-6 tarjetas/día — Make Core)
 GENERAL_INTERVAL_MINUTES = 210
-BREAKING_INTERVAL_MINUTES = 90
+BREAKING_INTERVAL_MINUTES = 120
 
 # Ventana de frescura por tipo de feed
 MAX_AGE_HOURS_NEWS = 12
-MAX_AGE_HOURS_FEATURE = 36
+MAX_AGE_HOURS_FEATURE = 24
+
+# Ventana anti-duplicados semánticos (horas)
+DUPLICATE_WINDOW_HOURS = 48
 
 MESES_ES = [
     "", "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 ]
 
+# Nicho editorial estricto:
+# Geopolítica caliente, tecnología/IA disruptiva y golpes económicos globales.
 # (nombre_medio, url_rss, categoria)
 FEEDS = [
-    # Mundo / Noticias / Última Hora
+    # Geopolítica / Mundo / Última Hora
     ("BBC Mundo", "https://feeds.bbci.co.uk/mundo/rss.xml", "mundo"),
     ("DW Español", "https://rss.dw.com/xml/rss-sp-all", "mundo"),
     ("France 24 Español", "https://www.france24.com/es/rss", "mundo"),
@@ -59,43 +65,32 @@ FEEDS = [
     ("BBC Latin America", "https://feeds.bbci.co.uk/news/world/latin_america/rss.xml", "mundo"),
     ("The Guardian", "https://www.theguardian.com/world/rss", "mundo"),
     ("Kyiv Post", "https://www.kyivpost.com/feed", "mundo"),
-    # Ciencia y Naturaleza (descubrimientos, nuevas especies, espacio, fauna)
-    ("BBC Science & Environment", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "ciencia"),
-    ("El País Ciencia", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/ciencia/portada", "ciencia"),
-    ("The Guardian Science", "https://www.theguardian.com/science/rss", "ciencia"),
-    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml", "ciencia"),
-    ("Mongabay Latam", "https://es.mongabay.com/feed/", "naturaleza"),
-    # Clima y Medio Ambiente (La Niña, clima en Latinoamérica/Sudamérica, fenómenos)
-    ("El País Clima", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/clima-y-medio-ambiente/portada", "clima"),
-    ("The Guardian Environment", "https://www.theguardian.com/uk/environment/rss", "clima"),
-    ("ScienceDaily Climate", "https://www.sciencedaily.com/rss/earth_climate.xml", "clima"),
-    # Entretenimiento, Farándula, Cultura y Documentales
-    ("BBC Entertainment & Arts", "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", "entretenimiento"),
-    ("El País Cultura", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/cultura/portada", "entretenimiento"),
-    ("El País Gente", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/gente/portada", "entretenimiento"),
-    ("Variety", "https://variety.com/feed/", "entretenimiento"),
-    # Tecnología y Economía
+    # Tecnología e Inteligencia Artificial disruptiva
     ("Xataka México", "https://www.xataka.com.mx/feedburner.xml", "tecnologia"),
-    ("CNBC", "https://www.cnbc.com/id/19854910/device/rss/rss.html", "tecnologia"),
+    ("BBC Technology", "https://feeds.bbci.co.uk/news/technology/rss.xml", "tecnologia"),
+    ("CNBC Tech", "https://www.cnbc.com/id/19854910/device/rss/rss.html", "tecnologia"),
     ("SiliconANGLE", "https://siliconangle.com/feed/", "tecnologia"),
+    ("TechCrunch", "https://techcrunch.com/feed/", "tecnologia"),
+    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", "tecnologia"),
+    # Economía y Golpes Financieros Globales
+    ("BBC Business", "https://feeds.bbci.co.uk/news/business/rss.xml", "economia"),
+    ("CNBC Economy", "https://www.cnbc.com/id/100003114/device/rss/rss.html", "economia"),
+    ("El País Economía", "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/economia/portada", "economia"),
+    ("The Guardian Business", "https://www.theguardian.com/uk/business/rss", "economia"),
 ]
 
-# Cupos balanceados para enviar un pool variado a Gemini sin que un solo medio acapare todo
+# Cupos balanceados estrictamente en los 3 pilares del nicho
 CATEGORY_CAPS = {
-    "mundo": 28,
-    "ciencia": 12,
-    "naturaleza": 8,
-    "clima": 10,
-    "entretenimiento": 12,
-    "tecnologia": 10,
+    "mundo": 30,
+    "tecnologia": 22,
+    "economia": 20,
 }
 
 VALID_GENERAL_SECTIONS = {
-    "CIENCIA", "NATURALEZA", "CLIMA", "ENTRETENIMIENTO",
-    "CULTURA", "TECNOLOGÍA", "MUNDO", "SEGUIMIENTO", "ECONOMÍA",
+    "GEOPOLÍTICA", "MUNDO", "TECNOLOGÍA", "IA", "ECONOMÍA", "SEGUIMIENTO",
 }
 
-USER_AGENT = "ElOtroTitular-Bot/2.0 (+https://github.com)"
+USER_AGENT = "ElOtroTitular-Bot/3.0 (+https://github.com)"
 
 
 def load_env(path):
@@ -166,7 +161,7 @@ def parse_rss_datetime(pub_raw):
 
 def fetch_single_feed(feed_tuple, now_utc):
     source_name, feed_url, category = feed_tuple
-    max_hours = MAX_AGE_HOURS_NEWS if category in ("mundo", "tecnologia") else MAX_AGE_HOURS_FEATURE
+    max_hours = MAX_AGE_HOURS_NEWS if category in ("mundo", "tecnologia", "economia") else MAX_AGE_HOURS_FEATURE
     cutoff = now_utc - datetime.timedelta(hours=max_hours)
     results = []
     try:
@@ -234,24 +229,154 @@ def fetch_rss_items(now_utc):
     brand_cat_counts = {}
     for it in deduped:
         cat = it["category"]
+        if cat not in by_cat:
+            continue
         cap = CATEGORY_CAPS.get(cat, 10)
         if len(by_cat[cat]) >= cap:
             continue
         key = (cat, it["brand"])
-        per_brand_cap = 6 if cat == "mundo" else (8 if cat == "naturaleza" else 5)
+        per_brand_cap = 6 if cat == "mundo" else 5
         if brand_cat_counts.get(key, 0) >= per_brand_cap:
             continue
         brand_cat_counts[key] = brand_cat_counts.get(key, 0) + 1
         by_cat[cat].append(it)
 
     balanced = []
-    for cat in ("mundo", "ciencia", "naturaleza", "clima", "entretenimiento", "tecnologia"):
+    for cat in ("mundo", "tecnologia", "economia"):
         balanced.extend(by_cat[cat])
 
     balanced.sort(key=lambda x: x["published_utc"], reverse=True)
     for idx, it in enumerate(balanced, start=1):
         it["id"] = idx
     return balanced
+
+
+STOPWORDS_DEDUPE = {
+    "los", "las", "del", "con", "por", "para", "una", "uno", "unos", "unas",
+    "que", "como", "mas", "pero", "sin", "sobre", "tras", "entre", "desde",
+    "hasta", "hacia", "ante", "bajo", "segun", "durante", "mediante", "este",
+    "esta", "estos", "estas", "ese", "esa", "esos", "esas", "sus", "fue",
+    "son", "han", "hay", "ser", "esta", "podria", "podrian", "vuelve", "vuelven",
+    "nuevo", "nueva", "nuevos", "nuevas", "tras", "millones", "mundo", "eeuu",
+    "the", "and", "for", "with", "from", "that", "this", "are", "was", "were",
+    "will", "have", "has", "into", "over", "after", "about", "new", "more",
+    "says", "say", "could", "would", "after", "amid", "how", "why", "what",
+}
+
+
+def normalize_story_tokens(text):
+    """Extrae tokens significativos sin tildes ni stopwords para deduplicación semántica."""
+    if not text:
+        return set()
+    norm = unicodedata.normalize("NFKD", str(text).lower())
+    norm = "".join(ch for ch in norm if not unicodedata.combining(ch))
+    raw_tokens = re.findall(r"[a-z0-9]+", norm)
+    tokens = set()
+    for tok in raw_tokens:
+        if len(tok) < 3 or tok in STOPWORDS_DEDUPE:
+            continue
+        if tok.isdigit() and len(tok) < 4:
+            continue
+        tokens.add(tok)
+    return tokens
+
+
+def _token_overlap(tokens_a, tokens_b):
+    if not tokens_a or not tokens_b:
+        return 0, 0.0
+    shared = len(tokens_a & tokens_b)
+    denom = min(len(tokens_a), len(tokens_b))
+    return shared, (shared / denom if denom else 0.0)
+
+
+def _entry_within_window(entry, now_utc, window_hours):
+    if now_utc is None or window_hours is None:
+        return True
+    raw = entry.get("date_utc", "")
+    if not raw:
+        return True
+    try:
+        dt = datetime.datetime.strptime(raw, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+        age_hours = (now_utc - dt).total_seconds() / 3600.0
+        return age_hours <= window_hours
+    except Exception:
+        return True
+
+
+def find_duplicate_in_history(topic_key, headline, history, now_utc=None, window_hours=DUPLICATE_WINDOW_HOURS):
+    """Detecta duplicados exactos (todo el historial) y semánticos (últimas 48h)."""
+    published = history.get("published", [])
+    clean_slug = (topic_key or "").strip().lower()
+    if clean_slug:
+        for entry in published:
+            if (entry.get("topic_key") or "").strip().lower() == clean_slug:
+                return entry, "topic_key exacto"
+
+    cand_slug_tokens = normalize_story_tokens(clean_slug.replace("-", " "))
+    cand_head_tokens = normalize_story_tokens(headline)
+    cand_all_tokens = cand_slug_tokens | cand_head_tokens
+    if not cand_all_tokens:
+        return None, ""
+
+    for entry in reversed(published[-50:]):
+        if not _entry_within_window(entry, now_utc, window_hours):
+            continue
+        hist_slug_tokens = normalize_story_tokens((entry.get("topic_key") or "").replace("-", " "))
+        hist_head_tokens = normalize_story_tokens(entry.get("headline") or "")
+        hist_all_tokens = hist_slug_tokens | hist_head_tokens
+
+        s_shared, s_ov = _token_overlap(cand_slug_tokens, hist_slug_tokens)
+        h_shared, h_ov = _token_overlap(cand_head_tokens, hist_head_tokens)
+        a_shared, a_ov = _token_overlap(cand_all_tokens, hist_all_tokens)
+
+        if s_shared >= 3 and s_ov >= 0.50:
+            return entry, f"slug similar ({s_shared} tokens, {s_ov:.0%})"
+
+        if s_shared >= 2 and s_ov >= 0.50 and a_shared >= 3:
+            return entry, f"slug y tema repetidos ({s_shared} slug / {a_shared} tema)"
+
+        if h_shared >= 3 and h_ov >= 0.50:
+            return entry, f"titular similar ({h_shared} tokens, {h_ov:.0%})"
+
+        if a_shared >= 4 and a_ov >= 0.55:
+            return entry, f"tema repetido ({a_shared} tokens, {a_ov:.0%})"
+
+    return None, ""
+
+
+def filter_duplicate_rss_items(items, history, now_utc=None, window_hours=DUPLICATE_WINDOW_HOURS):
+    """Filtra artículos RSS que repiten casi textualmente notas ya publicadas en las últimas 48h."""
+    recent_entries = [
+        e for e in history.get("published", [])[-50:]
+        if _entry_within_window(e, now_utc, window_hours)
+    ]
+    if not recent_entries:
+        return items
+
+    hist_token_sets = [
+        normalize_story_tokens(f"{e.get('headline', '')} {(e.get('topic_key') or '').replace('-', ' ')}")
+        for e in recent_entries
+    ]
+    filtered = []
+    skipped = 0
+    for it in items:
+        it_tokens = normalize_story_tokens(it.get("title", ""))
+        is_dup = False
+        for h_tokens in hist_token_sets:
+            shared, ov = _token_overlap(it_tokens, h_tokens)
+            if shared >= 3 and ov >= 0.55:
+                is_dup = True
+                break
+        if is_dup:
+            skipped += 1
+            continue
+        filtered.append(it)
+
+    if skipped:
+        print(f"[INFO] Filtro anti-duplicados (48h) descartó {skipped} artículos ya cubiertos.")
+    for idx, it in enumerate(filtered, start=1):
+        it["id"] = idx
+    return filtered
 
 
 def load_history():
@@ -299,43 +424,46 @@ def call_gemini_editor(api_key, items, history, allow_general):
     recent_sections = [h.get("section", "ÚLTIMA HORA") for h in recent_history[-4:]]
 
     if allow_general:
-        mode_instructions = f"""MODO ACTUAL: PUBLICACIÓN HORARIA ACTIVA (ÚLTIMA HORA + NOTICIAS NORMALES).
+        mode_instructions = f"""MODO ACTUAL: PUBLICACIÓN ACTIVA (ÚLTIMA HORA + NOTICIAS DE ALTO IMPACTO DEL NICHO).
 Debes elegir UNA noticia para publicar en este turno siguiendo esta prioridad:
 
 A) PRIMERO revisa si hay una noticia de "ÚLTIMA HORA" (news_type = "breaking"):
-   - Solo si es un evento de VERDADERO ALTO IMPACTO (crisis geopolítica/militar mayor, ataque, emergencia o desastre grave, decisión económica/política/tecnológica masiva o un giro nuevo decisivo en una crisis).
+   - Solo si es un evento de VERDADERO ALTO IMPACTO (crisis geopolítica/militar mayor, ataque, sanciones masivas, decisión económica/tecnológica histórica o giro decisivo en una crisis).
    - OBLIGATORIO para "breaking": debe estar confirmada por AL MENOS 2 artículos con distinto valor de "brand" en la lista (revisa el campo "brand" de cada artículo) e incluir ambos IDs en "source_ids".
    - En ese caso usa "tag_top_left": "ÚLTIMA HORA" y "section": "ÚLTIMA HORA".
 
-B) SI NO HAY UNA NOTICIA DE ÚLTIMA HORA, elige LA MEJOR NOTICIA NORMAL (news_type = "general"):
-   - Siempre intenta publicar una noticia normal interesante y verificada (responde has_post=true) siempre que haya al menos una nota buena que no sea repetición exacta del historial.
-   - Secciones disponibles para "section" y "tag_top_left":
-     * "CIENCIA" (descubrimientos científicos, espacio, arqueología, salud)
-     * "NATURALEZA" (nuevas especies, fauna, conservación, ecosistemas)
-     * "CLIMA" (La Niña, El Niño, clima en Sudamérica/Latinoamérica, huracanes, olas de calor, fenómenos climáticos)
-     * "ENTRETENIMIENTO" (farándula relevante, cine, música, documentales, premios, estrenos)
-     * "CULTURA" (documentales, historia, sociedad, arte)
-     * "TECNOLOGÍA" (IA, apps, ciencia aplicada, innovación)
-     * "MUNDO" (noticia internacional relevante de interés general)
-     * "SEGUIMIENTO" (nueva actualización concreta de una historia ya cubierta en el historial)
-   - VARIEDAD OBLIGATORIA: Últimas secciones publicadas: {json.dumps(recent_sections, ensure_ascii=False)}. Prioriza una sección diferente a las últimas publicadas para mantener el feed variado (mezclando ciencia, clima, naturaleza, entretenimiento, tecnología y mundo/seguimientos).
+B) SI NO HAY UNA NOTICIA DE ÚLTIMA HORA, elige LA MEJOR NOTICIA DEL NICHO (news_type = "general"):
+   - NICHO EDITORIAL ESTRICTO DE "EL OTRO TITULAR":
+     1. GEOPOLÍTICA CALIENTE (conflictos, decisiones de potencias, alianzas, sanciones, crisis diplomáticas o migratorias de alto impacto).
+     2. TECNOLOGÍA E IA DISRUPTIVA (modelos de IA, ciberseguridad, chips, regulación tech, Big Tech, lanzamientos que cambian industrias).
+     3. GOLPES ECONÓMICOS GLOBALES (aranceles, inflación, bancos centrales, quiebras, acuerdos multimillonarios, energía, cripto y bolsillo global).
+   - PROHIBIDO PUBLICAR: cine, taquilla, farándula, música, deportes, curiosidades de fauna/naturaleza, conservación ambiental suave o relleno sin impacto geopolítico, tecnológico o económico real. Si no hay ninguna noticia que encaje en el nicho, responde has_post=false.
+   - Secciones permitidas para "section" y "tag_top_left":
+     * "GEOPOLÍTICA" (conflictos, diplomacia, potencias, defensa, crisis internacionales)
+     * "TECNOLOGÍA" (Big Tech, chips, ciberseguridad, telecomunicaciones, innovación disruptiva)
+     * "IA" (inteligencia artificial, modelos, regulación, impacto laboral/industrial)
+     * "ECONOMÍA" (aranceles, mercados, empresas gigantes, multas multimillonarias, energía, finanzas globales)
+     * "MUNDO" (noticia internacional de alto impacto que afecta a millones)
+     * "SEGUIMIENTO" (SOLO si aporta un giro mayor y verificable a una historia del historial)
+   - VARIEDAD OBLIGATORIA: Últimas secciones publicadas: {json.dumps(recent_sections, ensure_ascii=False)}. Alterna entre GEOPOLÍTICA, TECNOLOGÍA/IA y ECONOMÍA para mantener el feed afilado y variado.
    - Para "general", basta 1 fuente verificada de la lista (si 2 marcas distintas cubren la misma nota, incluye ambas en "source_ids")."""
     else:
-        mode_instructions = """MODO ACTUAL: SOLO ÚLTIMA HORA (ya hubo una publicación hace menos de 45 minutos).
-- Responde has_post=true ÚNICAMENTE si hay un evento de VERDADERO ALTO IMPACTO (news_type = "breaking") confirmado por AL MENOS 2 artículos con distinto campo "brand" en la lista y que no haya sido publicado aún.
+        mode_instructions = """MODO ACTUAL: SOLO ÚLTIMA HORA (ventana de enfriamiento activa).
+- Responde has_post=true ÚNICAMENTE si hay un evento de VERDADERO ALTO IMPACTO geopolítico, tecnológico o económico (news_type = "breaking") confirmado por AL MENOS 2 artículos con distinto campo "brand" en la lista y que no haya sido publicado aún.
 - Si no hay una emergencia real de alto impacto, responde has_post=false."""
 
-    prompt = f"""Eres el editor jefe de "El Otro Titular", medio digital en español para Latinoamérica.
+    prompt = f"""Eres el editor jefe de "El Otro Titular", medio digital en español para Latinoamérica enfocado EXCLUSIVAMENTE en geopolítica caliente, tecnología/IA disruptiva y golpes económicos globales.
 
 {mode_instructions}
 
 REGLAS EDITORIALES ESTRICTAS:
-1. SEGUIMIENTOS PERMITIDOS: Puedes volver a tocar un tema que ya está en el historial (por ejemplo Rusia/Ucrania, Cuba, tecnología, clima) SOLO si la noticia trae un hecho, cifra, decisión o giro NUEVO verificado que NO estaba en el titular anterior. En ese caso enfoca el titular y los párrafos en la novedad y usa un "topic_key" nuevo y específico para este desarrollo. NUNCA repitas exactamente la misma noticia vieja.
-2. CERO ESPECULACIÓN: Usa únicamente hechos reales presentes en las fuentes seleccionadas de la lista. No inventes datos, cifras ni citas.
-3. ESTILO: Español claro, atractivo y natural para audiencia latinoamericana (si las fuentes están en inglés, tradúcelo y adáptalo con rigor periodístico).
-4. Si una noticia de "breaking" no tiene 2 marcas ("brand") distintas en la lista, NO la marques como "breaking"; si corresponde y estamos en modo horario, publícala como "general" en su sección natural (ej. "MUNDO" o "SEGUIMIENTO").
+1. CERO DUPLICADOS EN 48 HORAS: Revisa el historial con cuidado. NUNCA vuelvas a publicar el mismo hecho con otro titular o cambiando palabras del "topic_key". Un "SEGUIMIENTO" solo es válido si existe un giro nuevo contundente (nueva ley firmada, nueva sanción, fallo judicial distinto, ataque nuevo). Ante la duda, elige otra noticia fresca.
+2. CERO RELLENO: Jamás elijas taquilla de cine, farándula, notas suaves de ecología/fauna o deportes.
+3. CERO ESPECULACIÓN: Usa únicamente hechos reales presentes en las fuentes seleccionadas de la lista. No inventes datos, cifras ni citas.
+4. ESTILO: Español directo, contundente y claro para audiencia latinoamericana (si las fuentes están en inglés, tradúcelo y adáptalo con rigor periodístico). Cierra paragraph_2 destacando el impacto concreto para el mundo o el bolsillo.
+5. Si una noticia de "breaking" no tiene 2 marcas ("brand") distintas en la lista, NO la marques como "breaking"; si corresponde y estamos en modo activo, publícala como "general" en su sección natural (ej. "GEOPOLÍTICA", "ECONOMÍA" o "TECNOLOGÍA").
 
-HISTORIAL YA PUBLICADO (NO REPETIR EL MISMO HECHO; SÍ SE PERMITEN SEGUIMIENTOS CON DATOS NUEVOS):
+HISTORIAL YA PUBLICADO (PROHIBIDO REPETIR EL MISMO HECHO):
 {json.dumps(recent_history, ensure_ascii=False)}
 
 NOTICIAS DISPONIBLES:
@@ -345,24 +473,24 @@ RESPONDE ÚNICAMENTE UN OBJETO JSON VÁLIDO (sin markdown ni texto fuera del JSO
 {{
   "has_post": true o false,
   "news_type": "breaking" o "general",
-  "section": "ÚLTIMA HORA" o "CIENCIA" o "NATURALEZA" o "CLIMA" o "ENTRETENIMIENTO" o "CULTURA" o "TECNOLOGÍA" o "MUNDO" o "SEGUIMIENTO",
+  "section": "ÚLTIMA HORA" o "GEOPOLÍTICA" o "TECNOLOGÍA" o "IA" o "ECONOMÍA" o "MUNDO" o "SEGUIMIENTO",
   "reason": "motivo breve",
   "topic_key": "slug-corto-y-especifico-en-kebab-case",
   "source_ids": [id_1, id_2_opcional],
   "tag_top_left": "ÚLTIMA HORA" o el nombre de la sección en mayúsculas (máx 22 caracteres),
-  "headline": "Titular directo de máximo 13 palabras, claro y atractivo sin clickbait falso",
+  "headline": "Titular directo de máximo 13 palabras, contundente y verificable sin clickbait falso",
   "card_lines": ["LINEA 1 EN MAYUSCULAS", "LINEA 2 EN MAYUSCULAS", "LINEA 3 EN MAYUSCULAS"],
   "accent_line_index": 1,
-  "paragraph_1": "Primer párrafo natural en español (qué pasó o se descubrió, dónde, cuándo; hechos verificados).",
-  "paragraph_2": "Segundo párrafo natural en español (contexto útil, impacto o qué sigue; si algo no está confirmado acláralo). ENTRE paragraph_1 y paragraph_2 deben sumar entre 65 y 105 palabras en total.",
+  "paragraph_1": "Primer párrafo natural en español (qué pasó, quién tomó la decisión, dónde, cuándo; hechos verificados).",
+  "paragraph_2": "Segundo párrafo natural en español (por qué importa, impacto geopolítico/económico o qué sigue; si algo no está confirmado acláralo). ENTRE paragraph_1 y paragraph_2 deben sumar entre 65 y 105 palabras en total.",
   "hashtags": ["#Tag1", "#Tag2", "#Tag3", "#Tag4"],
   "photo_queries": [
-    "búsqueda visual concreta en inglés de 2-4 palabras que muestre EL SUCESO REAL (ej: 'flood Bolivia', 'flood Brazil', 'flooding city heavy rain' para inundaciones; 'spider macro rainforest' para fauna; 'Kyiv skyline' para Ucrania; 'film festival red carpet' para cine). NUNCA pongas conceptos abstractos ni mapas/gráficos ni escenas con muertos o sangre",
+    "búsqueda visual concreta en inglés de 2-4 palabras que muestre EL SUCESO REAL (ej: 'Kyiv skyline', 'Wall Street stock exchange', 'semiconductor wafer cleanroom', 'cargo ship container port', 'White House Washington'). NUNCA pongas conceptos abstractos ni mapas/gráficos ni escenas con muertos o sangre",
     "segunda búsqueda visual alternativa más amplia en inglés de 2-3 palabras del mismo suceso",
     "tercera búsqueda visual de respaldo en inglés de 2-3 palabras"
   ],
-  "wiki_subject": "SOLO si el protagonista visual es una persona real famosa, ciudad concreta, especie animal o planeta/nave (ej: 'Pedro Pascal', 'Volodymyr Zelenskyy', 'Mars', 'F-16 Fighting Falcon', 'Havana'); dejar vacío '' para eventos climáticos, inundaciones, economía o conceptos abstractos",
-  "wiki_inset_query": "opcional: título exacto en inglés de Wikipedia de un segundo elemento visual real para el círculo flotante 70/30 (ej: ciudad, líder, animal o símbolo real) o vacío ''"
+  "wiki_subject": "SOLO si el protagonista visual es una persona pública real, ciudad/edificio concreto, empresa sede o aeronave/equipo real (ej: 'Volodymyr Zelenskyy', 'Jensen Huang', 'F-16 Fighting Falcon', 'United Nations Headquarters', 'Havana'); dejar vacío '' para economía abstracta o conceptos generales",
+  "wiki_inset_query": "opcional: título exacto en inglés de Wikipedia de un segundo elemento visual real para el círculo flotante 70/30 (ej: ciudad, líder o sede) o vacío ''"
 }}
 """
 
@@ -425,16 +553,13 @@ BAD_IMAGE_WORDS = (
 )
 
 SECTION_PHOTO_FALLBACKS = {
-    "CLIMA": ["flooding city heavy rain", "storm clouds rain", "heavy rain street"],
-    "NATURALEZA": ["Amazon rainforest river", "tropical forest wildlife"],
-    "CIENCIA": ["Mars surface NASA", "space telescope nebula", "science laboratory"],
-    "ENTRETENIMIENTO": ["film festival red carpet", "cinema theater stage"],
-    "CULTURA": ["museum gallery exhibition", "concert hall stage"],
-    "TECNOLOGÍA": ["data center server", "microchip circuit board"],
+    "GEOPOLÍTICA": ["United Nations General Assembly", "international summit diplomacy", "city skyline dusk"],
+    "TECNOLOGÍA": ["data center server", "microchip circuit board", "semiconductor laboratory"],
+    "IA": ["data center supercomputer", "microchip circuit board", "server rack blue light"],
+    "ECONOMÍA": ["stock exchange trading floor", "container port shipping", "central bank building"],
     "MUNDO": ["United Nations General Assembly", "city skyline dusk"],
     "SEGUIMIENTO": ["city skyline dusk", "international summit"],
     "ÚLTIMA HORA": ["emergency response city", "city skyline night"],
-    "ECONOMÍA": ["stock exchange trading floor", "container port shipping"],
 }
 
 
@@ -925,6 +1050,7 @@ def main():
         print(f"[INFO] Última publicación hace {mins_since:.1f} min. Turno horario activo (Última Hora o Noticia Normal).")
 
     items = fetch_rss_items(now_utc)
+    items = filter_duplicate_rss_items(items, history, now_utc=now_utc)
     cat_summary = {}
     for it in items:
         cat_summary[it["category"]] = cat_summary.get(it["category"], 0) + 1
@@ -959,12 +1085,9 @@ def main():
             print(f"[INFO] Reclasificando de 'breaking' a 'general' (solo 1 medio independiente): {decision.get('headline', '')}")
             news_type = "general"
             cat_fallback = {
-                "mundo": "MUNDO",
-                "ciencia": "CIENCIA",
-                "naturaleza": "NATURALEZA",
-                "clima": "CLIMA",
-                "entretenimiento": "ENTRETENIMIENTO",
+                "mundo": "GEOPOLÍTICA",
                 "tecnologia": "TECNOLOGÍA",
+                "economia": "ECONOMÍA",
             }.get(chosen[0]["category"], "MUNDO")
             decision["section"] = cat_fallback
             decision["tag_top_left"] = cat_fallback
@@ -984,10 +1107,16 @@ def main():
     elif section not in VALID_GENERAL_SECTIONS:
         section = "MUNDO"
 
-    # Anti-repetición exacta por topic_key
+    # Anti-repetición exacta y semántica (48h)
     topic_key = (decision.get("topic_key") or "").strip().lower()
-    if topic_key and any(h.get("topic_key", "").lower() == topic_key for h in history.get("published", [])):
-        print(f"Sin publicación en este turno (topic_key ya publicado: {topic_key})")
+    dup_entry, dup_reason = find_duplicate_in_history(
+        topic_key, decision.get("headline", ""), history, now_utc=now_utc
+    )
+    if dup_entry:
+        print(
+            f"Sin publicación en este turno (duplicado detectado [{dup_reason}]: "
+            f"'{decision.get('headline', '')}' vs '{dup_entry.get('headline', '')}')"
+        )
         return
 
     os.makedirs(OUT_DIR, exist_ok=True)
