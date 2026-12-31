@@ -1,3 +1,14 @@
 {
-  "published": []
+  "published": [
+    {
+      "date_utc": "2026-12-31T03:30:06Z",
+      "headline": "California en alerta máxima: suspenden histórico desfile por tormenta extrema",
+      "topic_key": "tormenta-california-suspension-rose-parade",
+      "news_type": "breaking",
+      "section": "ÚLTIMA HORA",
+      "state": "published",
+      "video_id": "1314889677522673",
+      "post_id": "122110208793584045"
+    }
+  ]
 }
