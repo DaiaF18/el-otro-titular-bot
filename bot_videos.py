@@ -33,6 +33,7 @@ import urllib.request
 import zlib
 
 import bot_urgentes as base
+import drive_backup
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VIDEO_HISTORY_PATH = os.path.join(BASE_DIR, "history_videos.json")
@@ -1372,6 +1373,21 @@ def main():
 
     print(pub_res.stdout)
     pub_json = json.loads(pub_res.stdout)
+
+    reel_name = drive_backup.build_dated_filename(topic_key or section, ".mp4", now_utc=now_utc)
+    drive_backup.backup_asset_safe(mp4_path, base.get_config("GDRIVE_FOLDER_REELS"), filename=reel_name)
+    guion_path = os.path.join(OUT_VIDEO_DIR, "guion_reel.txt")
+    with open(guion_path, "w", encoding="utf-8") as gf:
+        gf.write(
+            f"[{section} | {news_type} | state={args.state}]\n"
+            f"Titular: {headline}\n\n"
+            f"Guion hablado:\n{full_script}\n\n"
+            f"Descripción Facebook:\n{caption_text}\n\n"
+            f"{comment_text}\n"
+        )
+    guion_name = drive_backup.build_dated_filename(f"reel-{topic_key or section}", ".txt", now_utc=now_utc)
+    drive_backup.backup_asset_safe(guion_path, base.get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+
     video_history.setdefault("published", []).append({
         "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "headline": headline,

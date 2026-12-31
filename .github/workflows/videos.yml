@@ -72,6 +72,11 @@ jobs:
           VIDEO_PUBLISH_STATE: published
           REEL_TTS_VOICE: es-MX-JorgeNeural
           REEL_TTS_RATE: '+6%'
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GDRIVE_FOLDER_REELS: 1iHm7hdLhQrbuYFDbRsR7Vb3-5tiCTUWJ
+          GDRIVE_FOLDER_GUIONES: 1VM9sP7De8pTGHJtoxLXMOQhXUJ0yA1ix
         run: |
           ARGS=""
           STATE="${{ github.event.inputs.state }}"

@@ -24,6 +24,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+import drive_backup
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
 HISTORY_PATH = os.path.join(BASE_DIR, "history.json")
@@ -1062,6 +1064,15 @@ def main():
 
     print(pub_res.stdout)
     pub_json = json.loads(pub_res.stdout)
+
+    card_name = drive_backup.build_dated_filename(topic_key or section, ".png", now_utc=now_utc)
+    drive_backup.backup_asset_safe(png_path, get_config("GDRIVE_FOLDER_TARJETAS"), filename=card_name)
+    guion_path = os.path.join(OUT_DIR, "guion_tarjeta.txt")
+    with open(guion_path, "w", encoding="utf-8") as gf:
+        gf.write(f"[{section} | {news_type}]\n{post_text}\n\n{comment_text}\n")
+    guion_name = drive_backup.build_dated_filename(f"tarjeta-{topic_key or section}", ".txt", now_utc=now_utc)
+    drive_backup.backup_asset_safe(guion_path, get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+
     history.setdefault("published", []).append({
         "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "headline": headline,
