@@ -25,6 +25,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import drive_backup
+import publish_make_webhook
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(BASE_DIR, ".env")
@@ -1049,6 +1050,46 @@ def main():
         print(f"[DRY-RUN] Tarjeta guardada en: {png_path}")
         return
 
+    card_name = drive_backup.build_dated_filename(topic_key or section, ".png", now_utc=now_utc)
+    guion_path = os.path.join(OUT_DIR, "guion_tarjeta.txt")
+    with open(guion_path, "w", encoding="utf-8") as gf:
+        gf.write(f"[{section} | {news_type}]\n{post_text}\n\n{comment_text}\n")
+    guion_name = drive_backup.build_dated_filename(f"tarjeta-{topic_key or section}", ".txt", now_utc=now_utc)
+
+    if publish_make_webhook.is_make_enabled():
+        print("[INFO] Publicando tarjeta vía Google Drive + Make.com (app Live de Meta)...")
+        drive_res = drive_backup.upload_file(png_path, get_config("GDRIVE_FOLDER_TARJETAS"), filename=card_name)
+        drive_backup.backup_asset_safe(guion_path, get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+        make_res = publish_make_webhook.send_to_make(
+            publish_make_webhook.get_webhook_url(),
+            {
+                "channel": "el-otro-titular",
+                "media_type": "photo",
+                "drive_file_id": drive_res["id"],
+                "drive_url": drive_res.get("webViewLink", ""),
+                "filename": card_name,
+                "title": headline,
+                "message": post_text,
+                "comment": comment_text,
+                "section": section,
+                "topic_key": topic_key,
+                "publish_state": "published",
+            },
+        )
+        print(json.dumps(make_res, ensure_ascii=False, indent=2))
+        history.setdefault("published", []).append({
+            "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "headline": headline,
+            "topic_key": topic_key,
+            "news_type": news_type,
+            "section": section,
+            "publisher": "make",
+            "drive_file_id": drive_res["id"],
+            "post_id": "",
+        })
+        save_history(history)
+        return
+
     pub_script = os.path.join(BASE_DIR, "publish_facebook.py")
     pub_res = subprocess.run(
         [
@@ -1065,12 +1106,7 @@ def main():
     print(pub_res.stdout)
     pub_json = json.loads(pub_res.stdout)
 
-    card_name = drive_backup.build_dated_filename(topic_key or section, ".png", now_utc=now_utc)
     drive_backup.backup_asset_safe(png_path, get_config("GDRIVE_FOLDER_TARJETAS"), filename=card_name)
-    guion_path = os.path.join(OUT_DIR, "guion_tarjeta.txt")
-    with open(guion_path, "w", encoding="utf-8") as gf:
-        gf.write(f"[{section} | {news_type}]\n{post_text}\n\n{comment_text}\n")
-    guion_name = drive_backup.build_dated_filename(f"tarjeta-{topic_key or section}", ".txt", now_utc=now_utc)
     drive_backup.backup_asset_safe(guion_path, get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
 
     history.setdefault("published", []).append({

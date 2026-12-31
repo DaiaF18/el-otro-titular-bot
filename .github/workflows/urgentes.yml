@@ -51,6 +51,8 @@ jobs:
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
           GDRIVE_FOLDER_TARJETAS: 1T9QTGjUPWhUsk4zN5S_6ooN8uKZLrnQf
           GDRIVE_FOLDER_GUIONES: 1VM9sP7De8pTGHJtoxLXMOQhXUJ0yA1ix
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          MAKE_WEBHOOK_SECRET: ${{ secrets.MAKE_WEBHOOK_SECRET }}
         run: |
           ARGS=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then

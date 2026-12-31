@@ -34,6 +34,7 @@ import zlib
 
 import bot_urgentes as base
 import drive_backup
+import publish_make_webhook
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VIDEO_HISTORY_PATH = os.path.join(BASE_DIR, "history_videos.json")
@@ -1356,6 +1357,54 @@ def main():
         print(f"[DRY-RUN] Reel V3 listo en: {mp4_path}")
         return
 
+    reel_name = drive_backup.build_dated_filename(topic_key or section, ".mp4", now_utc=now_utc)
+    guion_path = os.path.join(OUT_VIDEO_DIR, "guion_reel.txt")
+    with open(guion_path, "w", encoding="utf-8") as gf:
+        gf.write(
+            f"[{section} | {news_type} | state={args.state}]\n"
+            f"Titular: {headline}\n\n"
+            f"Guion hablado:\n{full_script}\n\n"
+            f"Descripción Facebook:\n{caption_text}\n\n"
+            f"{comment_text}\n"
+        )
+    guion_name = drive_backup.build_dated_filename(f"reel-{topic_key or section}", ".txt", now_utc=now_utc)
+
+    if publish_make_webhook.is_make_enabled():
+        print("[INFO] Publicando Reel V3 vía Google Drive + Make.com (app Live de Meta)...")
+        drive_res = drive_backup.upload_file(mp4_path, base.get_config("GDRIVE_FOLDER_REELS"), filename=reel_name)
+        drive_backup.backup_asset_safe(guion_path, base.get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+        make_res = publish_make_webhook.send_to_make(
+            publish_make_webhook.get_webhook_url(),
+            {
+                "channel": "el-otro-titular",
+                "media_type": "reel",
+                "drive_file_id": drive_res["id"],
+                "drive_url": drive_res.get("webViewLink", ""),
+                "filename": reel_name,
+                "title": headline,
+                "message": caption_text,
+                "comment": comment_text,
+                "section": section,
+                "topic_key": topic_key,
+                "publish_state": args.state,
+            },
+        )
+        print(json.dumps(make_res, ensure_ascii=False, indent=2))
+        video_history.setdefault("published", []).append({
+            "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "headline": headline,
+            "topic_key": topic_key,
+            "news_type": news_type,
+            "section": section,
+            "state": args.state,
+            "publisher": "make",
+            "drive_file_id": drive_res["id"],
+            "video_id": "",
+            "post_id": "",
+        })
+        save_video_history(video_history)
+        return
+
     pub_script = os.path.join(BASE_DIR, "publish_facebook_video.py")
     cmd = [
         sys.executable, pub_script,
@@ -1374,18 +1423,7 @@ def main():
     print(pub_res.stdout)
     pub_json = json.loads(pub_res.stdout)
 
-    reel_name = drive_backup.build_dated_filename(topic_key or section, ".mp4", now_utc=now_utc)
     drive_backup.backup_asset_safe(mp4_path, base.get_config("GDRIVE_FOLDER_REELS"), filename=reel_name)
-    guion_path = os.path.join(OUT_VIDEO_DIR, "guion_reel.txt")
-    with open(guion_path, "w", encoding="utf-8") as gf:
-        gf.write(
-            f"[{section} | {news_type} | state={args.state}]\n"
-            f"Titular: {headline}\n\n"
-            f"Guion hablado:\n{full_script}\n\n"
-            f"Descripción Facebook:\n{caption_text}\n\n"
-            f"{comment_text}\n"
-        )
-    guion_name = drive_backup.build_dated_filename(f"reel-{topic_key or section}", ".txt", now_utc=now_utc)
     drive_backup.backup_asset_safe(guion_path, base.get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
 
     video_history.setdefault("published", []).append({
