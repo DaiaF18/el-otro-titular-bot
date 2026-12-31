@@ -1377,6 +1377,7 @@ def main():
             publish_make_webhook.get_webhook_url(),
             {
                 "channel": "el-otro-titular",
+                "fb_page_id": base.get_config("FB_PAGE_ID", "1622812117576236"),
                 "media_type": "reel",
                 "drive_file_id": drive_res["id"],
                 "drive_url": drive_res.get("webViewLink", ""),
