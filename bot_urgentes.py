@@ -26,6 +26,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 import drive_backup
+import notify_ready
 import publish_make_webhook
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1180,10 +1181,45 @@ def main():
         return
 
     card_name = drive_backup.build_dated_filename(topic_key or section, ".png", now_utc=now_utc)
+    paired_txt_name = os.path.splitext(card_name)[0] + ".txt"
     guion_path = os.path.join(OUT_DIR, "guion_tarjeta.txt")
     with open(guion_path, "w", encoding="utf-8") as gf:
-        gf.write(f"[{section} | {news_type}]\n{post_text}\n\n{comment_text}\n")
+        gf.write(
+            f"=== COPY PARA FACEBOOK [{section} | {news_type}] ===\n"
+            f"{post_text}\n\n"
+            f"=== PRIMER COMENTARIO (FUENTES) ===\n"
+            f"{comment_text}\n"
+        )
     guion_name = drive_backup.build_dated_filename(f"tarjeta-{topic_key or section}", ".txt", now_utc=now_utc)
+
+    drive_only = get_config("DRIVE_ONLY", "").strip().lower() in ("1", "true", "yes", "on")
+    if drive_only:
+        print("[INFO] Modo DRIVE_ONLY activo ($0/mes): subiendo tarjeta + copy listo a Google Drive...")
+        folder_tarjetas = get_config("GDRIVE_FOLDER_TARJETAS")
+        drive_res = drive_backup.upload_file(png_path, folder_tarjetas, filename=card_name)
+        drive_backup.backup_asset_safe(guion_path, folder_tarjetas, filename=paired_txt_name)
+        drive_backup.backup_asset_safe(guion_path, get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+        notify_ready.notify_if_configured(
+            "El Otro Titular",
+            "photo",
+            headline,
+            drive_res.get("webViewLink", ""),
+            post_text,
+            comment_text,
+        )
+        print(json.dumps({"mode": "drive_only", "drive_file_id": drive_res["id"], "filename": card_name, "copy_file": paired_txt_name, "drive_url": drive_res.get("webViewLink", "")}, ensure_ascii=False, indent=2))
+        history.setdefault("published", []).append({
+            "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "headline": headline,
+            "topic_key": topic_key,
+            "news_type": news_type,
+            "section": section,
+            "publisher": "drive_only",
+            "drive_file_id": drive_res["id"],
+            "post_id": "",
+        })
+        save_history(history)
+        return
 
     if publish_make_webhook.is_make_enabled():
         print("[INFO] Publicando tarjeta vía Google Drive + Make.com (app Live de Meta)...")

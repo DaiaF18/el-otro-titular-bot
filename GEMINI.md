@@ -13,6 +13,6 @@
 - **PROHIBIDO publicar:** cine/taquilla, farándula, deportes, notas suaves de fauna/ecología o relleno sin impacto geopolítico, tecnológico o económico.
 - **Cero duplicados en 48h:** mantener siempre activo el filtro semántico (`filter_duplicate_rss_items` + `find_duplicate_in_history`) en `bot_urgentes.py` y `bot_videos.py`.
 
-## Operación y frecuencias (Make Core)
-- **Publicación:** 100% automática vía Google Drive + Make.com (`MAKE_WEBHOOK_URL`).
-- **Frecuencia:** 4–6 tarjetas/día (`urgentes.yml`, cada 4h) + 2 Reels/día (`videos.yml`, cada 12h). No subir a cadencia horaria.
+## Operación y frecuencias ($0/mes · Stock Google Drive → Subida Manual)
+- **Entrega (`DRIVE_ONLY=true`):** 100 % automática a Google Drive (`Tarjetas/`, `Reels/` + archivo `.txt` pareado con el copy y fuentes en la misma carpeta, más aviso opcional por Telegram) para subida/programación manual en Meta Business Suite. Sin Make.com.
+- **Frecuencia:** 4–6 tarjetas/día (`urgentes.yml`, cada 4h) + 2 Reels/día (`videos.yml`, cada 12h, enfriamiento 9h). No subir a cadencia horaria.

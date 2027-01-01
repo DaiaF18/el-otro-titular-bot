@@ -34,6 +34,7 @@ import zlib
 
 import bot_urgentes as base
 import drive_backup
+import notify_ready
 import publish_make_webhook
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ OUT_VIDEO_DIR = os.path.join(BASE_DIR, "out_video")
 FONTS_DIR = os.path.join(BASE_DIR, "fonts")
 AUDIO_DIR = os.path.join(BASE_DIR, "assets", "audio")
 
-VIDEO_INTERVAL_MINUTES = 660  # ~1 Reel cada 12 horas (2/día)
+VIDEO_INTERVAL_MINUTES = 540  # ~9h enfriamiento para cron cada 12h (2 Reels/día sin saltos por cola de Actions)
 DEFAULT_TTS_VOICE = "es-MX-JorgeNeural"
 DEFAULT_TTS_RATE = "+6%"
 REEL_WIDTH = 1080
@@ -1211,8 +1212,8 @@ def render_v3_reel(resolved_beats, voice_path, ass_path, out_mp4, section, is_br
         "-map", "[vout]",
         "-map", "2:a:0",
         "-t", f"{total_duration:.3f}",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "23",
-        "-maxrate", "2400k", "-bufsize", "4800k",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+        "-maxrate", "3200k", "-bufsize", "6400k",
         "-r", str(REEL_FPS), "-g", str(REEL_FPS * 2),
         "-pix_fmt", "yuv420p",
         "-c:a", "copy",
@@ -1363,16 +1364,49 @@ def main():
         return
 
     reel_name = drive_backup.build_dated_filename(topic_key or section, ".mp4", now_utc=now_utc)
+    paired_txt_name = os.path.splitext(reel_name)[0] + ".txt"
     guion_path = os.path.join(OUT_VIDEO_DIR, "guion_reel.txt")
     with open(guion_path, "w", encoding="utf-8") as gf:
         gf.write(
-            f"[{section} | {news_type} | state={args.state}]\n"
-            f"Titular: {headline}\n\n"
-            f"Guion hablado:\n{full_script}\n\n"
-            f"Descripción Facebook:\n{caption_text}\n\n"
-            f"{comment_text}\n"
+            f"=== COPY PARA FACEBOOK REEL [{section} | {news_type}] ===\n"
+            f"{caption_text}\n\n"
+            f"=== PRIMER COMENTARIO (FUENTES) ===\n"
+            f"{comment_text}\n\n"
+            f"=== GUION HABLADO ===\n"
+            f"{full_script}\n"
         )
     guion_name = drive_backup.build_dated_filename(f"reel-{topic_key or section}", ".txt", now_utc=now_utc)
+
+    drive_only = base.get_config("DRIVE_ONLY", "").strip().lower() in ("1", "true", "yes", "on")
+    if drive_only:
+        print("[INFO] Modo DRIVE_ONLY activo ($0/mes): subiendo Reel V3 + copy listo a Google Drive...")
+        folder_reels = base.get_config("GDRIVE_FOLDER_REELS")
+        drive_res = drive_backup.upload_file(mp4_path, folder_reels, filename=reel_name)
+        drive_backup.backup_asset_safe(guion_path, folder_reels, filename=paired_txt_name)
+        drive_backup.backup_asset_safe(guion_path, base.get_config("GDRIVE_FOLDER_GUIONES"), filename=guion_name)
+        notify_ready.notify_if_configured(
+            "El Otro Titular",
+            "reel",
+            headline,
+            drive_res.get("webViewLink", ""),
+            caption_text,
+            comment_text,
+        )
+        print(json.dumps({"mode": "drive_only", "drive_file_id": drive_res["id"], "filename": reel_name, "copy_file": paired_txt_name, "drive_url": drive_res.get("webViewLink", "")}, ensure_ascii=False, indent=2))
+        video_history.setdefault("published", []).append({
+            "date_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "headline": headline,
+            "topic_key": topic_key,
+            "news_type": news_type,
+            "section": section,
+            "state": "drive_only",
+            "publisher": "drive_only",
+            "drive_file_id": drive_res["id"],
+            "video_id": "",
+            "post_id": "",
+        })
+        save_video_history(video_history)
+        return
 
     if publish_make_webhook.is_make_enabled():
         print("[INFO] Publicando Reel V3 vía Google Drive + Make.com (app Live de Meta)...")
