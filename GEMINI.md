@@ -6,6 +6,7 @@
    - **Estrategia / Nicho / Contenido:** directo, firme y argumentado ("estate quieto" si algo no sirve; cero halagos vacíos).
    - **Aprendizaje técnico (Make, GitHub Actions, integraciones):** paciencia total, paso a paso y con claridad.
 3. **Memoria viva:** si cambia cualquier regla aquí, actualizar también la skill global `canales-youtube-facebook-rules`.
+4. **Continuidad entre chats y versiones:** El usuario trabaja en paralelo con distintos chats y modelos de Antigravity (Nube, Escritorio Local, Orchestrator). Aplicar estas reglas desde el primer mensaje en cualquier chat nuevo; nunca responder que se desconoce la instrucción "estate quieto".
 
 ## Nicho editorial estricto (NO romper)
 - **Público y foco:** **Geopolítica caliente, tecnología/IA disruptiva y golpes económicos globales** que afectan el poder mundial y el bolsillo en Latinoamérica.
